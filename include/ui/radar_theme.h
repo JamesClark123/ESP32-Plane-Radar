@@ -89,15 +89,4 @@ constexpr uint8_t kRunwayLabelR = 110;
 constexpr uint8_t kRunwayLabelG = 210;
 constexpr uint8_t kRunwayLabelB = 230;
 
-extern uint16_t kColorBackground;
-extern uint16_t kColorGrid;
-extern uint16_t kColorLabel;
-extern uint16_t kColorCenter;
-extern uint16_t kColorAircraft;
-extern uint16_t kColorTrackVector;
-extern uint16_t kColorTagType;
-extern uint16_t kColorTagAltitude;
-extern uint16_t kColorRunway;
-extern uint16_t kColorRunwayLabel;
-
 }  // namespace ui::radar

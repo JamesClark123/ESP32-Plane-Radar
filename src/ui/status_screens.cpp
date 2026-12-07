@@ -1,27 +1,33 @@
+/**
+ * Boot / WiFi status screens, drawn identically on every connected panel so
+ * the user sees setup instructions and connect progress wherever they look.
+ * Behavior matches the single-screen app; geometry adapts per panel.
+ */
 #include "ui/status_screens.h"
 
 #include <lgfx/v1/lgfx_fonts.hpp>
 
+#include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <cstddef>
+#include <cstdio>
 #include <cstring>
 
 #include "config.h"
 #include "hardware/display.h"
 #include "hardware/display_font.h"
+#include "screens/screen.h"
 
 namespace {
 
 constexpr int kLineGap = 6;
-const int kCenterX = config::kDisplayWidth / 2;
-const int kCenterY = config::kDisplayHeight / 2;
 
 constexpr int kSpinnerDotCount = 10;
-constexpr int kSpinnerRadius = 113;
 constexpr int kSpinnerDotRadius = 2;
 constexpr int kSpinnerEraseRadius = 4;
 constexpr float kSpinnerStepDeg = 6.0f;
+/** Spinner ring inset from the panel's half-min-dimension (240 px → r 113). */
+constexpr int kSpinnerEdgeInset = 7;
 
 struct SpinnerDot {
   int x = 0;
@@ -31,14 +37,12 @@ struct SpinnerDot {
 
 char s_connecting_ssid[33];
 char s_ssid_line[33];
-constexpr int kConnectingTextMaxWidthPx = 220;
 float s_spinner_angle_deg = -90.0f;
-SpinnerDot s_spinner_dots[kSpinnerDotCount];
-bool s_connecting_text_drawn = false;
+SpinnerDot s_spinner_dots[screens::kMaxScreens][kSpinnerDotCount];
+bool s_connecting_text_drawn[screens::kMaxScreens] = {};
 
 constexpr auto& kGfxTitle = fonts::FreeSans18pt7b;
 constexpr auto& kGfxBody = fonts::FreeSans12pt7b;
-constexpr auto& kGfxDetail = fonts::Font2;
 constexpr auto& kPortalGfxTitle = fonts::FreeSansBold18pt7b;
 constexpr auto& kPortalGfxBody = fonts::FreeSansBold12pt7b;
 constexpr auto& kPortalGfxEmphasis = fonts::FreeSansBold18pt7b;
@@ -50,75 +54,96 @@ struct TextLine {
   const lgfx::GFXfont* gfx_font;
 };
 
-int lineHeightGfx(const lgfx::GFXfont* font) {
-  displayFontSetBitmap(tft, font);
-  return tft.fontHeight();
+int connectingTextMaxWidth(lgfx::LGFX_Device& gfx) { return gfx.width() - 20; }
+
+int spinnerRadius(lgfx::LGFX_Device& gfx) {
+  return std::min(gfx.width(), gfx.height()) / 2 - kSpinnerEdgeInset;
 }
 
-int lineHeightVlw(float size) {
-  displayFontSetSmoothSize(tft, size);
-  return tft.fontHeight();
+int lineHeightGfx(lgfx::LGFX_Device& gfx, const lgfx::GFXfont* font) {
+  displayFontSetBitmap(gfx, font);
+  return gfx.fontHeight();
 }
 
-void applyLineStyle(const TextLine& line) {
+int lineHeightVlw(lgfx::LGFX_Device& gfx, float size) {
+  displayFontSetSmoothSize(gfx, size);
+  return gfx.fontHeight();
+}
+
+void applyLineStyle(lgfx::LGFX_Device& gfx, const TextLine& line) {
   if (displayFontIsSmooth()) {
-    displayFontSetSmoothSize(tft, line.vlw_size);
+    displayFontSetSmoothSize(gfx, line.vlw_size);
   } else {
-    displayFontSetBitmap(tft, line.gfx_font);
+    displayFontSetBitmap(gfx, line.gfx_font);
   }
 }
 
-void drawTextBlock(uint16_t bg, uint16_t fg, const TextLine* lines, size_t count) {
-  tft.fillScreen(bg);
-  tft.setTextColor(fg, bg);
-  tft.setTextDatum(textdatum_t::middle_center);
+void drawTextBlockOn(lgfx::LGFX_Device& gfx, uint16_t bg, uint16_t fg,
+                     const TextLine* lines, size_t count) {
+  displayFontEnsureLoaded(gfx);
+  gfx.fillScreen(bg);
+  gfx.setTextColor(fg, bg);
+  gfx.setTextDatum(textdatum_t::middle_center);
 
   int total_h = 0;
   for (size_t i = 0; i < count; ++i) {
     if (displayFontIsSmooth()) {
-      total_h += lineHeightVlw(lines[i].vlw_size);
+      total_h += lineHeightVlw(gfx, lines[i].vlw_size);
     } else {
-      total_h += lineHeightGfx(lines[i].gfx_font);
+      total_h += lineHeightGfx(gfx, lines[i].gfx_font);
     }
     if (i + 1 < count) {
       total_h += kLineGap;
     }
   }
 
-  int y = (config::kDisplayHeight - total_h) / 2;
+  int y = (gfx.height() - total_h) / 2;
   for (size_t i = 0; i < count; ++i) {
-    applyLineStyle(lines[i]);
-    const int h =
-        displayFontIsSmooth() ? lineHeightVlw(lines[i].vlw_size)
-                              : lineHeightGfx(lines[i].gfx_font);
-    tft.drawString(lines[i].text, kCenterX, y + h / 2);
+    applyLineStyle(gfx, lines[i]);
+    const int h = displayFontIsSmooth()
+                      ? lineHeightVlw(gfx, lines[i].vlw_size)
+                      : lineHeightGfx(gfx, lines[i].gfx_font);
+    gfx.drawString(lines[i].text, gfx.width() / 2, y + h / 2);
     y += h + kLineGap;
+  }
+}
+
+void drawTextBlock(uint16_t bg, uint16_t fg, const TextLine* lines,
+                   size_t count) {
+  for (size_t s = 0; s < screenCount(); ++s) {
+    drawTextBlockOn(screenGfx(s), bg, fg, lines, count);
   }
 }
 
 constexpr float kConnectingDetailVlw = 0.92f;
 
-void applyConnectingDetailStyle() {
+void applyConnectingDetailStyle(lgfx::LGFX_Device& gfx) {
   if (displayFontIsSmooth()) {
-    displayFontSetSmoothSize(tft, kConnectingDetailVlw);
+    displayFontSetSmoothSize(gfx, kConnectingDetailVlw);
   } else {
-    displayFontSetBitmap(tft, &kConnectingGfxDetail);
+    displayFontSetBitmap(gfx, &kConnectingGfxDetail);
   }
 }
 
-/** SSID on one line; truncate with … if wider than kConnectingTextMaxWidthPx. */
+/** SSID on one line; truncate with … if wider than the narrowest panel allows. */
 void fitSsidLine() {
+  int max_width = connectingTextMaxWidth(screenGfx(0));
+  for (size_t s = 1; s < screenCount(); ++s) {
+    max_width = std::min(max_width, connectingTextMaxWidth(screenGfx(s)));
+  }
+
   strncpy(s_ssid_line, s_connecting_ssid, sizeof(s_ssid_line) - 1);
   s_ssid_line[sizeof(s_ssid_line) - 1] = '\0';
-  applyConnectingDetailStyle();
-  if (tft.textWidth(s_ssid_line) <= kConnectingTextMaxWidthPx) {
+  displayFontEnsureLoaded(tft);
+  applyConnectingDetailStyle(screenGfx(0));
+  if (tft.textWidth(s_ssid_line) <= max_width) {
     return;
   }
   const size_t len = strlen(s_connecting_ssid);
   for (size_t n = len; n > 0; --n) {
     snprintf(s_ssid_line, sizeof(s_ssid_line), "%.*s…", static_cast<int>(n),
              s_connecting_ssid);
-    if (tft.textWidth(s_ssid_line) <= kConnectingTextMaxWidthPx) {
+    if (tft.textWidth(s_ssid_line) <= max_width) {
       return;
     }
   }
@@ -126,55 +151,61 @@ void fitSsidLine() {
   s_ssid_line[sizeof(s_ssid_line) - 1] = '\0';
 }
 
-void drawConnectingText() {
-  tft.fillScreen(config::kColorBlack);
+void drawConnectingTextOn(size_t screen) {
+  lgfx::LGFX_Device& gfx = screenGfx(screen);
+  displayFontEnsureLoaded(gfx);
+  gfx.fillScreen(config::kColorBlack);
 
-  tft.setTextDatum(textdatum_t::middle_center);
-  tft.setTextColor(config::kTextOnBlack, config::kColorBlack);
+  gfx.setTextDatum(textdatum_t::middle_center);
+  gfx.setTextColor(config::kTextOnBlack, config::kColorBlack);
 
-  applyConnectingDetailStyle();
-  const int detail_h = tft.fontHeight();
+  applyConnectingDetailStyle(gfx);
+  const int detail_h = gfx.fontHeight();
   const int total_h = detail_h * 2 + kLineGap;
-  const int block_top = (config::kDisplayHeight - total_h) / 2;
-  constexpr int kPanelPadY = 8;
-  tft.fillRect(kCenterX - kConnectingTextMaxWidthPx / 2, block_top - kPanelPadY,
-               kConnectingTextMaxWidthPx, total_h + kPanelPadY * 2, config::kColorBlack);
+  const int block_top = (gfx.height() - total_h) / 2;
+  const int cx = gfx.width() / 2;
 
   int y = block_top;
-  tft.drawString("Connecting to", kCenterX, y + detail_h / 2);
+  gfx.drawString("Connecting to", cx, y + detail_h / 2);
   y += detail_h + kLineGap;
-  tft.drawString(s_ssid_line, kCenterX, y + detail_h / 2);
+  gfx.drawString(s_ssid_line, cx, y + detail_h / 2);
 
-  s_connecting_text_drawn = true;
+  s_connecting_text_drawn[screen] = true;
 }
 
-void eraseSpinnerDots() {
+void eraseSpinnerDotsOn(size_t screen) {
+  lgfx::LGFX_Device& gfx = screenGfx(screen);
   for (int i = 0; i < kSpinnerDotCount; ++i) {
-    if (!s_spinner_dots[i].drawn) {
+    SpinnerDot& dot = s_spinner_dots[screen][i];
+    if (!dot.drawn) {
       continue;
     }
-    tft.fillCircle(s_spinner_dots[i].x, s_spinner_dots[i].y, kSpinnerEraseRadius,
-                   config::kColorBlack);
-    s_spinner_dots[i].drawn = false;
+    gfx.fillCircle(dot.x, dot.y, kSpinnerEraseRadius, config::kColorBlack);
+    dot.drawn = false;
   }
 }
 
-void drawSpinnerDots() {
+void drawSpinnerDotsOn(size_t screen) {
+  lgfx::LGFX_Device& gfx = screenGfx(screen);
   constexpr float kDegToRad = 0.01745329252f;
   const float head_rad = s_spinner_angle_deg * kDegToRad;
+  const int cx = gfx.width() / 2;
+  const int cy = gfx.height() / 2;
+  const int radius = spinnerRadius(gfx);
 
   for (int i = 0; i < kSpinnerDotCount; ++i) {
-    const float a = head_rad - static_cast<float>(i) * (6.283185307f / kSpinnerDotCount);
-    const int x = kCenterX + static_cast<int>(std::lround(std::cos(a) * kSpinnerRadius));
-    const int y = kCenterY + static_cast<int>(std::lround(std::sin(a) * kSpinnerRadius));
+    const float a =
+        head_rad - static_cast<float>(i) * (6.283185307f / kSpinnerDotCount);
+    const int x = cx + static_cast<int>(std::lround(std::cos(a) * radius));
+    const int y = cy + static_cast<int>(std::lround(std::sin(a) * radius));
 
     const int fade = 255 - i * 22;
-    const uint16_t color = tft.color565(0, fade, 0);
-    tft.fillSmoothCircle(x, y, kSpinnerDotRadius, color);
+    const uint16_t color = lgfx::color565(0, fade, 0);
+    gfx.fillSmoothCircle(x, y, kSpinnerDotRadius, color);
 
-    s_spinner_dots[i].x = x;
-    s_spinner_dots[i].y = y;
-    s_spinner_dots[i].drawn = true;
+    s_spinner_dots[screen][i].x = x;
+    s_spinner_dots[screen][i].y = y;
+    s_spinner_dots[screen][i].drawn = true;
   }
 }
 
@@ -186,24 +217,30 @@ void statusScreenConnectingBegin(const char* ssid) {
   s_connecting_ssid[sizeof(s_connecting_ssid) - 1] = '\0';
   fitSsidLine();
   s_spinner_angle_deg = -90.0f;
-  for (auto& dot : s_spinner_dots) {
-    dot.drawn = false;
+  for (size_t s = 0; s < screenCount(); ++s) {
+    for (auto& dot : s_spinner_dots[s]) {
+      dot.drawn = false;
+    }
+    s_connecting_text_drawn[s] = false;
+    drawConnectingTextOn(s);
+    drawSpinnerDotsOn(s);
   }
-  s_connecting_text_drawn = false;
-  drawConnectingText();
-  drawSpinnerDots();
 }
 
 void statusScreenConnectingTick() {
-  if (!s_connecting_text_drawn) {
-    drawConnectingText();
+  for (size_t s = 0; s < screenCount(); ++s) {
+    if (!s_connecting_text_drawn[s]) {
+      drawConnectingTextOn(s);
+    }
+    eraseSpinnerDotsOn(s);
   }
-  eraseSpinnerDots();
   s_spinner_angle_deg += kSpinnerStepDeg;
   if (s_spinner_angle_deg >= 270.0f) {
     s_spinner_angle_deg -= 360.0f;
   }
-  drawSpinnerDots();
+  for (size_t s = 0; s < screenCount(); ++s) {
+    drawSpinnerDotsOn(s);
+  }
 }
 
 void statusScreenPortal() {

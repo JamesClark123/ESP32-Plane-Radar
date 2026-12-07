@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import csv
 import io
+import re
+import unicodedata
 import urllib.request
 from pathlib import Path
 
@@ -58,14 +60,97 @@ def is_helipad(row: dict[str, str]) -> bool:
     return length_ft < 2500
 
 
+NAME_MAX_LEN = 26
+
+NAME_SUFFIXES = (
+    " international airport",
+    " regional airport",
+    " airport",
+    " airfield",
+    " air base",
+)
+
+# Unicode dashes become "-" and other separators a space before ASCII folding,
+# so "Aguenar – Hadj Bey Akhamok" doesn't fold to a double space and
+# "Soummam–Abane Ramdane" doesn't fold to joined words.
+DASH_CHARS = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
+SEPARATOR_CHARS = "\u00a0\u2009\u200a\u202f\u00b7\u2022\u2027"
+
+
+def fold_to_ascii(raw: str) -> str:
+    """ASCII-fold a name, keeping dashes and word breaks, single-spaced."""
+    name = re.sub(f"[{DASH_CHARS}]", "-", raw or "")
+    name = re.sub(f"[{SEPARATOR_CHARS}]", " ", name)
+    name = unicodedata.normalize("NFKD", name)
+    name = name.encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"\s+", " ", name).strip()
+
+
+def drop_suffix(name: str) -> str:
+    lowered = name.lower()
+    for suffix in NAME_SUFFIXES:
+        if lowered.endswith(suffix):
+            return name[: len(name) - len(suffix)].rstrip(" ,-")
+    return name
+
+
+def drop_unbalanced_paren(name: str) -> str:
+    """Remove a trailing "(..." segment whose closing parenthesis was cut off."""
+    if name.count("(") <= name.count(")"):
+        return name
+    return name[: name.rindex("(")].rstrip(" ,-")
+
+
+# Words that say nothing on their own once a truncation leaves them last
+# ("Rhodes International Airport Diagoras" -> "Rhodes", not "Rhodes
+# International").
+DANGLING_WORDS = {
+    "international", "intl", "airport", "regional", "air",
+    # Connectors stranded by the cut ("Tenerife Norte-Ciudad de").
+    "de", "da", "do", "del", "la", "of", "the", "and", "bin", "y", "e",
+}
+
+
+def drop_dangling_words(name: str) -> str:
+    """Pop dangling last words, stripping separators before each check.
+
+    Words break at " ", "/" and "-" as in truncate_on_word, so a cut that ends
+    on a separator ("Podgorica Airport /") still exposes the word before it.
+    """
+    while True:
+        name = name.rstrip(" ,-/")
+        brk = max(name.rfind(" "), name.rfind("/"), name.rfind("-"))
+        if brk <= 0 or name[brk + 1 :].lower() not in DANGLING_WORDS:
+            return name
+        name = name[:brk]
+
+
+def truncate_on_word(name: str, max_len: int) -> str:
+    """Cut to <= max_len on a word boundary (a single long word is hard-cut)."""
+    if len(name) <= max_len:
+        return name
+    cut = name[: max_len + 1]
+    # A word may also end at "/" or "-" ("Sao Paulo/Guarulhos-Govern...").
+    brk = max(cut.rfind(" "), cut.rfind("/"), cut.rfind("-"))
+    cut = cut[:brk] if brk > 0 else name[:max_len]
+    return drop_dangling_words(drop_unbalanced_paren(cut.rstrip(" ,-")))
+
+
+def short_ascii_name(raw: str) -> str:
+    """Display name: ASCII-folded, common suffixes dropped, <= NAME_MAX_LEN."""
+    name = drop_suffix(fold_to_ascii(raw))
+    name = truncate_on_word(name, NAME_MAX_LEN)
+    return name.replace("\\", " ").replace('"', "'")
+
+
 def build_dataset() -> tuple[
-    list[tuple[str, int, int]],
+    list[tuple[str, str, int, int]],
     list[tuple[int, int, int, int, int, int]],
 ]:
     airports = fetch_csv(AIRPORTS_URL)
     runways = fetch_csv(RUNWAYS_URL)
 
-    large_idents: dict[str, tuple[int, int]] = {}
+    large_idents: dict[str, tuple[str, int, int]] = {}
     for a in airports:
         if a.get("type") != "large_airport":
             continue
@@ -76,12 +161,15 @@ def build_dataset() -> tuple[
         lon = coord_e7(a.get("longitude_deg"))
         if lat is None or lon is None:
             continue
-        large_idents[ident] = (lat, lon)
+        large_idents[ident] = (short_ascii_name(a.get("name") or ""), lat, lon)
 
     airport_rows = sorted(
-        (ident, lat, lon) for ident, (lat, lon) in large_idents.items()
+        (ident, name, lat, lon)
+        for ident, (name, lat, lon) in large_idents.items()
     )
-    airport_index = {ident: idx for idx, (ident, _, _) in enumerate(airport_rows)}
+    airport_index = {
+        ident: idx for idx, (ident, _, _, _) in enumerate(airport_rows)
+    }
 
     segments: list[tuple[int, int, int, int, int, int]] = []
     for r in runways:
@@ -133,6 +221,8 @@ def render_header(airport_count: int, segment_count: int) -> str:
             "",
             "struct Airport {",
             "  char ident[5];",
+            "  /** Short display name (ASCII, may be empty). */",
+            "  char name[27];",
             "  int32_t lat_e7;",
             "  int32_t lon_e7;",
             "};",
@@ -159,7 +249,7 @@ def render_header(airport_count: int, segment_count: int) -> str:
 
 
 def render_cpp(
-    airport_rows: list[tuple[str, int, int]],
+    airport_rows: list[tuple[str, str, int, int]],
     segments: list[tuple[int, int, int, int, int, int]],
 ) -> str:
     lines = [
@@ -170,8 +260,8 @@ def render_cpp(
         "",
         "const Airport kAirports[] = {",
     ]
-    for ident, lat, lon in airport_rows:
-        lines.append(f'  {{"{ident}", {lat}, {lon}}},')
+    for ident, name, lat, lon in airport_rows:
+        lines.append(f'  {{"{ident}", "{name}", {lat}, {lon}}},')
     lines += [
         "};",
         "",

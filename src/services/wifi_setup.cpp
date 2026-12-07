@@ -15,43 +15,12 @@
 #endif
 
 #include "config.h"
+#include "screens/screen_store.h"
+#include "services/boot_button.h"
 #include "services/radar_location.h"
+#include "services/wifi_portal_params.h"
 #include "ui/radar_range.h"
 #include "ui/status_screens.h"
-
-portMUX_TYPE s_boot_mux = portMUX_INITIALIZER_UNLOCKED;
-volatile bool s_boot_tap_pending = false;
-volatile bool s_boot_is_down = false;
-volatile unsigned long s_boot_down_ms = 0;
-bool s_long_press_handled = false;
-bool s_boot_interrupt_attached = false;
-
-void IRAM_ATTR onBootButtonIsr() {
-  const bool down = digitalRead(config::kBootPin) == LOW;
-  const unsigned long now = millis();
-  portENTER_CRITICAL_ISR(&s_boot_mux);
-  if (down) {
-    s_boot_is_down = true;
-    s_boot_down_ms = now;
-  } else if (s_boot_is_down) {
-    const unsigned long held = now - s_boot_down_ms;
-    if (held >= config::kBootTapMinMs && held < config::kBootResetHoldMs) {
-      s_boot_tap_pending = true;
-    }
-    s_boot_is_down = false;
-  }
-  portEXIT_CRITICAL_ISR(&s_boot_mux);
-}
-
-void initBootButton() {
-  pinMode(config::kBootPin, INPUT_PULLUP);
-  if (s_boot_interrupt_attached) {
-    return;
-  }
-  attachInterrupt(digitalPinToInterrupt(static_cast<uint8_t>(config::kBootPin)),
-                  onBootButtonIsr, CHANGE);
-  s_boot_interrupt_attached = true;
-}
 
 namespace {
 
@@ -67,58 +36,6 @@ void ensureWifiManager();
 void startLanWebPortal();
 void stopLanWebPortal();
 bool wifiLinkUp();
-
-constexpr int kCoordParamLen = 20;
-constexpr char kCoordInputAttrs[] =
-    " type=\"number\" step=\"0.000001\"";
-
-WiFiManagerParameter s_param_lat("radar_lat", "Latitude (deg)", "0",
-                                kCoordParamLen, kCoordInputAttrs);
-WiFiManagerParameter s_param_lon("radar_lon", "Longitude (deg)", "0",
-                                kCoordParamLen, kCoordInputAttrs);
-
-char s_miles_checkbox_attrs[32] = "type=\"checkbox\"";
-WiFiManagerParameter s_param_miles("use_miles", "Display distances in miles", "T", 2,
-                                   s_miles_checkbox_attrs, WFM_LABEL_AFTER);
-
-char s_runways_checkbox_attrs[32] = "type=\"checkbox\"";
-WiFiManagerParameter s_param_runways("show_runways", "Show airport runways", "T", 2,
-                                     s_runways_checkbox_attrs, WFM_LABEL_AFTER);
-
-void refreshPortalParamValues() {
-  char lat_buf[kCoordParamLen + 1];
-  char lon_buf[kCoordParamLen + 1];
-  snprintf(lat_buf, sizeof(lat_buf), "%.6f", services::location::lat());
-  snprintf(lon_buf, sizeof(lon_buf), "%.6f", services::location::lon());
-  s_param_lat.setValue(lat_buf, kCoordParamLen);
-  s_param_lon.setValue(lon_buf, kCoordParamLen);
-  snprintf(s_miles_checkbox_attrs, sizeof(s_miles_checkbox_attrs), "type=\"checkbox\"%s",
-           ui::radar::useMiles() ? " checked" : "");
-  s_param_miles.setValue("T", 2);
-  snprintf(s_runways_checkbox_attrs, sizeof(s_runways_checkbox_attrs),
-           "type=\"checkbox\"%s", ui::radar::showRunways() ? " checked" : "");
-  s_param_runways.setValue("T", 2);
-}
-
-void onPortalParamsSaved() {
-  if (!services::location::saveFromStrings(s_param_lat.getValue(),
-                                           s_param_lon.getValue())) {
-    Serial.println("Invalid lat/lon in portal — keeping previous location");
-  }
-  ui::radar::saveMilesFromPortal(s_param_miles.getValue());
-  ui::radar::saveRunwaysFromPortal(s_param_runways.getValue());
-
-  refreshPortalParamValues();
-}
-
-void attachPortalParams(WiFiManager& wm) {
-  refreshPortalParamValues();
-  wm.addParameter(&s_param_lat);
-  wm.addParameter(&s_param_lon);
-  wm.addParameter(&s_param_miles);
-  wm.addParameter(&s_param_runways);
-  wm.setSaveParamsCallback(onPortalParamsSaved);
-}
 
 void markForceConfigPortal() {
   s_force_config_portal = true;
@@ -194,7 +111,8 @@ void resetWifiCredentials() {
   eraseWifiCredentials();
   services::location::clear();
   ui::radar::unitsReset();
-  Serial.println("WiFi credentials, location, and units cleared");
+  screens::clearAll();
+  Serial.println("WiFi credentials, location, units, and screens cleared");
 }
 
 void onConfigPortalApStarted(WiFiManager*) {
@@ -227,7 +145,7 @@ void ensureWifiManager() {
                            IPAddress(255, 255, 255, 0));
   s_wm.setHostname(config::kPortalHostname);
   s_wm.setAPCallback(onConfigPortalApStarted);
-  attachPortalParams(s_wm);
+  services::portal_params::attach(s_wm);
   s_wm_configured = true;
 }
 
@@ -236,7 +154,7 @@ void startLanWebPortal() {
       s_wm.getConfigPortalActive()) {
     return;
   }
-  refreshPortalParamValues();
+  services::portal_params::refreshValues();
   WiFi.mode(WIFI_STA);
   s_wm.setConfigPortalBlocking(false);
 #ifdef WM_MDNS
@@ -384,46 +302,6 @@ bool wifiShowsSetupScreenOnBoot() {
   return pending;
 }
 
-bool wifiBootButtonPressed() {
-  return digitalRead(config::kBootPin) == LOW;
-}
-
-void bootButtonInit() { initBootButton(); }
-
-bool bootButtonConsumeTap() {
-  portENTER_CRITICAL(&s_boot_mux);
-  const bool tap = s_boot_tap_pending;
-  if (tap) {
-    s_boot_tap_pending = false;
-  }
-  portEXIT_CRITICAL(&s_boot_mux);
-  return tap;
-}
-
-void bootButtonPollLongPress() {
-  if (wifiBootButtonPressed()) {
-    portENTER_CRITICAL(&s_boot_mux);
-    if (!s_boot_is_down) {
-      s_boot_is_down = true;
-      s_boot_down_ms = millis();
-    }
-    const unsigned long down_ms = s_boot_down_ms;
-    portEXIT_CRITICAL(&s_boot_mux);
-
-    if (!s_long_press_handled &&
-        millis() - down_ms >= config::kBootResetHoldMs) {
-      s_long_press_handled = true;
-      Serial.println("BOOT held — resetting WiFi");
-      wifiResetCredentialsAndReboot();
-    }
-  } else {
-    portENTER_CRITICAL(&s_boot_mux);
-    s_boot_is_down = false;
-    portEXIT_CRITICAL(&s_boot_mux);
-    s_long_press_handled = false;
-  }
-}
-
 void wifiResetCredentialsAndReboot() {
   resetWifiCredentials();
   statusScreenWifiReset();
@@ -432,7 +310,7 @@ void wifiResetCredentialsAndReboot() {
 }
 
 bool wifiReconnect() {
-  initBootButton();
+  bootButtonInit();
   Serial.println("WiFi reconnecting...");
   return connectSavedNetwork(true);
 }
@@ -453,7 +331,7 @@ void wifiLoop() {
 }
 
 bool wifiSetupConnect() {
-  initBootButton();
+  bootButtonInit();
   ensureWifiManager();
 
   const bool force_portal = consumeForceConfigPortal();
