@@ -2,9 +2,22 @@
 
 #include <cstdint>
 
-#include <driver/gpio.h>
+#include <sdkconfig.h>
+
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+#include "config_pins_s3.h"
+#else
+#include "config_pins_c3.h"
+#endif
 
 namespace config {
+
+/** True on the three-screen ESP32-S3 build; false on the single-screen C3. */
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+constexpr bool kThreeScreenBuild = true;
+#else
+constexpr bool kThreeScreenBuild = false;
+#endif
 
 // --- Wi-Fi portal ---
 constexpr char kPortalApName[] = "PlaneRadar-Setup";
@@ -23,26 +36,27 @@ constexpr unsigned long kWifiDownGraceMs = 4000;
 /** Minimum interval between background reconnect tries. */
 constexpr unsigned long kWifiReconnectIntervalMs = 15000;
 
-// --- BOOT button (ESP32-C3 Super Mini, active LOW) ---
-constexpr gpio_num_t kBootPin = GPIO_NUM_9;
+// --- BOOT button behavior ---
 constexpr unsigned long kBootResetHoldMs = 3000UL;
 /** Ignore BOOT taps shorter than this (debounce). */
 constexpr unsigned long kBootTapMinMs = 40UL;
 
-// --- Display: GC9A01 1.28" round 240×240 (SPI) ---
-constexpr gpio_num_t kDisplayPinRst = GPIO_NUM_0;
-constexpr gpio_num_t kDisplayPinCs = GPIO_NUM_1;
-constexpr gpio_num_t kDisplayPinDc = GPIO_NUM_10;
-constexpr gpio_num_t kDisplayPinMosi = GPIO_NUM_3;  // display SDA
-constexpr gpio_num_t kDisplayPinSclk = GPIO_NUM_4;  // display SCL
+// --- Displays ---
+constexpr int kRoundDisplaySize = 240;   // GC9A01 1.28" round
+constexpr int kLargeDisplayWidth = 480;  // ST7796S 3.5" (landscape)
+constexpr int kLargeDisplayHeight = 320;
 
-constexpr int kDisplayWidth = 240;
-constexpr int kDisplayHeight = 240;
+/** Legacy aliases for the single-display C3 build. */
+constexpr int kDisplayWidth = kRoundDisplaySize;
+constexpr int kDisplayHeight = kRoundDisplaySize;
 
 constexpr uint32_t kDisplaySpiWriteHz = 40000000;
 // GC9A01 modules often need invert + BGR for correct black/green output
 constexpr bool kDisplayInvert = true;
 constexpr bool kDisplayRgbOrder = true;
+/** ST7796S large panel: no inversion, RGB order. */
+constexpr bool kLargeDisplayInvert = false;
+constexpr bool kLargeDisplayRgbOrder = false;
 
 // --- Radar center defaults (overridden via WiFi setup portal) ---
 constexpr double kDefaultRadarLat = 52.3676;
@@ -50,6 +64,8 @@ constexpr double kDefaultRadarLon = 4.9041;
 
 /** Poll adsb.fi (API public limit: 1 req/s). */
 constexpr unsigned long kAdsbFetchIntervalMs = 5000;
+/** Minimum spacing between consecutive adsb.fi requests in one fetch cycle. */
+constexpr unsigned long kAdsbRequestSpacingMs = 1100;
 /** Redraw cadence; aircraft are dead-reckoned along their track/speed so motion
  *  is smooth. ~4 Hz = 250 ms (panel scanout caps at ~24 Hz; the full-frame
  *  recompose+present is the practical limit ~10-15 Hz). */

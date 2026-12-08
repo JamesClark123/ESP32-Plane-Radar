@@ -1,8 +1,10 @@
 #include "ui/radar_range.h"
 
+#include <Arduino.h>
+#include <Preferences.h>
+
 #include "ui/radar_theme.h"
 
-#include <Preferences.h>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -15,21 +17,11 @@ constexpr char kPrefsNamespace[] = "planeradar";
 constexpr char kPrefsRangeKey[] = "rangeIdx";
 constexpr char kPrefsMilesKey[] = "useMiles";
 constexpr char kPrefsRunwaysKey[] = "showRwys";
-constexpr uint8_t kDefaultRangeIndex = 1;  // 10 km ring
 constexpr float kKmPerMile = 1.609344f;
 
 Preferences s_prefs;
-uint8_t s_range_index = kDefaultRangeIndex;
 bool s_use_miles = false;
 bool s_show_runways = true;
-
-void saveRangeIndex() {
-  if (!s_prefs.begin(kPrefsNamespace, false)) {
-    return;
-  }
-  s_prefs.putUChar(kPrefsRangeKey, s_range_index);
-  s_prefs.end();
-}
 
 void saveUseMiles() {
   if (!s_prefs.begin(kPrefsNamespace, false)) {
@@ -61,32 +53,33 @@ bool portalCheckboxChecked(const char* value) {
 
 }  // namespace
 
+const RangePreset& rangeAt(uint8_t index) {
+  return kRangePresets[index < kRangePresetCount ? index : kDefaultRangeIndex];
+}
+
+uint8_t loadLegacyRangeIndex() {
+  Preferences prefs;
+  if (!prefs.begin(kPrefsNamespace, true)) {
+    return kDefaultRangeIndex;
+  }
+  const uint8_t saved = prefs.getUChar(kPrefsRangeKey, kDefaultRangeIndex);
+  prefs.end();
+  return saved < kRangePresetCount ? saved : kDefaultRangeIndex;
+}
+
+float fetchRadiusKm(const RadarGeometry& geo, float outer_km) {
+  const float edge_px =
+      static_cast<float>(geo.bound - kBeyondRingScreenMarginPx);
+  return outer_km * (edge_px / static_cast<float>(geo.outer_radius));
+}
+
 void rangeInit() {
   if (!s_prefs.begin(kPrefsNamespace, true)) {
     return;
   }
-  const uint8_t saved = s_prefs.getUChar(kPrefsRangeKey, kDefaultRangeIndex);
-  s_range_index =
-      (saved < kRangePresetCount) ? saved : kDefaultRangeIndex;
   s_use_miles = s_prefs.getBool(kPrefsMilesKey, false);
   s_show_runways = s_prefs.getBool(kPrefsRunwaysKey, true);
   s_prefs.end();
-}
-
-void rangeNext() {
-  s_range_index = static_cast<uint8_t>((s_range_index + 1) % kRangePresetCount);
-  saveRangeIndex();
-}
-
-const RangePreset& rangeCurrent() { return kRangePresets[s_range_index]; }
-
-uint8_t rangeIndex() { return s_range_index; }
-
-float fetchRadiusKm() {
-  const float outer_km = rangeCurrent().outer_km;
-  const float screen_r_px =
-      static_cast<float>(kCenterX - kBeyondRingScreenMarginPx);
-  return outer_km * (screen_r_px / static_cast<float>(kGridOuterRadius));
 }
 
 bool useMiles() { return s_use_miles; }
@@ -113,10 +106,6 @@ void formatRing3Label(char* buf, size_t len, float ring3_km, bool use_miles) {
     const int km = static_cast<int>(lroundf(ring3_km));
     snprintf(buf, len, "%dkm", km);
   }
-}
-
-void formatCurrentRing3Label(char* buf, size_t len) {
-  formatRing3Label(buf, len, rangeCurrent().ring3_km, s_use_miles);
 }
 
 void unitsReset() {

@@ -5,12 +5,10 @@
 
 #include <ArduinoJson.h>
 
-#include <freertos/FreeRTOS.h>
-#include <freertos/semphr.h>
-
 #include <cstring>
 
 #include "config.h"
+#include "services/adsb_area_store.h"
 #include "services/http_body_framing.h"
 
 namespace services::adsb {
@@ -22,26 +20,7 @@ constexpr float kKmPerNm = 1.852f;
 constexpr int kConnectTimeoutMs = 5000;  // TLS handshake needs room
 constexpr unsigned long kRequestTimeoutMs = 6000;
 
-Aircraft s_aircraft[kMaxAircraft];
-size_t s_aircraft_count = 0;
-unsigned long s_last_update_ms = 0;
 PollFn s_poll_fn = nullptr;
-SemaphoreHandle_t s_mutex = nullptr;
-
-/** Publish parsed aircraft to the shared buffer atomically. */
-void publish(const Aircraft* src, size_t count) {
-  if (s_mutex != nullptr) {
-    xSemaphoreTake(s_mutex, portMAX_DELAY);
-  }
-  for (size_t i = 0; i < count; ++i) {
-    s_aircraft[i] = src[i];
-  }
-  s_aircraft_count = count;
-  s_last_update_ms = millis();  // base time for dead-reckoning
-  if (s_mutex != nullptr) {
-    xSemaphoreGive(s_mutex);
-  }
-}
 
 void pollNetwork() {
   if (s_poll_fn != nullptr) {
@@ -243,40 +222,10 @@ void fillTagFields(Aircraft* ac, const JsonObject& plane) {
 
 }  // namespace
 
-void init() {
-  if (s_mutex == nullptr) {
-    s_mutex = xSemaphoreCreateMutex();
-  }
-}
-
 void setPollFn(PollFn fn) { s_poll_fn = fn; }
 
-size_t aircraftCount() { return s_aircraft_count; }
-
-const Aircraft* aircraftList() { return s_aircraft; }
-
-unsigned long lastUpdateMs() { return s_last_update_ms; }
-
-size_t snapshotAircraft(Aircraft* out, size_t max_out,
-                        unsigned long* out_last_update_ms) {
-  if (s_mutex != nullptr) {
-    xSemaphoreTake(s_mutex, portMAX_DELAY);
-  }
-  const size_t count =
-      s_aircraft_count < max_out ? s_aircraft_count : max_out;
-  for (size_t i = 0; i < count; ++i) {
-    out[i] = s_aircraft[i];
-  }
-  if (out_last_update_ms != nullptr) {
-    *out_last_update_ms = s_last_update_ms;
-  }
-  if (s_mutex != nullptr) {
-    xSemaphoreGive(s_mutex);
-  }
-  return count;
-}
-
-bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km) {
+bool fetchArea(uint8_t area, uint32_t generation, double center_lat,
+               double center_lon, float fetch_radius_km) {
   const float dist_nm = kmToNauticalMiles(fetch_radius_km);
 
   String url = kApiBase;
@@ -390,8 +339,13 @@ bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km) {
     }
   }
 
-  publish(parsed, n);
-  Serial.printf("adsb: %u aircraft\n", static_cast<unsigned>(n));
+  if (!publishArea(generation, parsed, n)) {
+    Serial.printf("adsb: area %u: plan changed, result dropped\n",
+                  static_cast<unsigned>(area));
+    return false;
+  }
+  Serial.printf("adsb: area %u: %u aircraft\n", static_cast<unsigned>(area),
+                static_cast<unsigned>(n));
   return true;
 }
 

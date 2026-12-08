@@ -6,12 +6,58 @@
 
 Firmware for an **ESP32-C3 Super Mini** and a **1.28″ round GC9A01** display (240×240). Shows a circular **ADS-B radar** around your configured location, with **WiFiManager** for first-time setup.
 
+A second build target, the **three-screen ESP32-S3 variant**, drives **two round GC9A01 screens plus a 3.5″ ST7796S touchscreen** from one controller — see [Three-screen ESP32-S3 variant](#three-screen-esp32-s3-variant).
+
 ## What it does
 
 1. **Wi‑Fi setup** (if needed) — captive portal on AP **`PlaneRadar-Setup`**
 2. **Radar** — live aircraft from [adsb.fi](https://opendata.adsb.fi/) on a sonar-style grid
 
 After Wi‑Fi is saved, the device reconnects automatically; the radar runs in the main loop with periodic ADS-B updates (~5 s).
+
+## Three-screen ESP32-S3 variant
+
+PlatformIO env **`s3`** targets a **Lonely Binary ESP32-S3 N16R8** (16 MB flash, 8 MB PSRAM, DevKitC-1 layout; attach the IPEX antenna) driving three displays on one shared SPI bus:
+
+- 2× **1.28″ round GC9A01** (240×240) radar screens
+- 1× **Waveshare 3.5″ ST7796S** 480×320 IPS with **FT6336U** capacitive touch (I²C)
+
+Each screen shows live aircraft around **its own airport or location**, with the location's title at the bottom of the screen. The large screen is a third radar view and hosts the **touch UI**:
+
+| Touch | Effect |
+|-------|--------|
+| **Tap the large screen** | Open the menu |
+| **Set location** | Browse airports (nearest first, prefilled from OurAirports) or **"Your current location"** (IP geolocation), then assign to any of the three screens. Drag to scroll; drag or tap the strip on the right edge to jump through the whole list |
+| **Settings** | Per-screen radar range stepper |
+| **< Back** | Up one level (the list keeps its scroll position) |
+
+"Your current location" uses [ip-api.com](https://ip-api.com)'s free endpoint. It is **HTTP only**, so anyone on the network path (a hostile Wi‑Fi network, a captive portal) can change the answer; the worst outcome is a radar pointed at the wrong place, and you can re-pick the location. The response is size-capped and validated. ip-api's free tier is for **non-commercial use** and allows 45 requests/minute; the device makes one request per pick.
+
+Assignments and per-screen ranges persist across reboots (`screens` NVS namespace). Aircraft are fetched once per distinct location area per ~5 s cycle (requests ≥1 s apart), so the device stays a single polite consumer of adsb.fi. A new assignment is fetched right away, and screens whose location didn't change keep showing their aircraft meanwhile. First-time Wi‑Fi setup is unchanged; the BOOT button keeps the 3 s credential-reset hold (range taps are the C3 build's control — on the S3, range is set by touch).
+
+### Wiring (ESP32-S3, shared SPI bus)
+
+| Signal | GPIO | Notes |
+|--------|------|-------|
+| SCLK | **12** | shared by all displays |
+| MOSI | **11** | shared |
+| DC | **9** | shared |
+| RST | **10** | one line to all displays |
+| CS — round 1 / round 2 / large | **4 / 5 / 6** | one per display |
+| Large backlight (LCD_BL) | **16** | driven on |
+| Touch SDA / SCL / INT / RST | **7 / 8 / 15 / 17** | FT6336U I²C |
+| BOOT (user) | **0** | DevKitC BOOT switch |
+
+Round modules' **SCL/SDA are SPI clock/data**, not I²C. Power the large display's VCC from 5V (onboard regulator). GPIO 33–37 are used by the octal PSRAM (SPIIO4–7 + DQS) — leave them unconnected.
+
+### Build (S3)
+
+```bash
+pio run -e s3 -t upload
+pio device monitor
+```
+
+Partition table: `partitions/plane_radar_s3_16mb.csv`; `qio_opi` memory type is required for the PSRAM.
 
 ## Controls (BOOT, GPIO 9, active LOW)
 

@@ -55,3 +55,51 @@ void displayFontSetBitmap(lgfx::LGFXBase& gfx, const lgfx::GFXfont* font) {
   gfx.setFont(font);
   gfx.setTextSize(1);
 }
+
+namespace {
+
+int absDiff(int a, int b) { return a > b ? a - b : b - a; }
+
+}  // namespace
+
+int displayFontMeasureVlwHeight(lgfx::LGFXBase& gfx, float size) {
+  gfx.setTextSize(size);
+  return gfx.fontHeight();
+}
+
+int displayFontMeasureGfxHeight(lgfx::LGFXBase& gfx,
+                                const lgfx::GFXfont& font) {
+  displayFontSetBitmap(gfx, &font);
+  return gfx.fontHeight();
+}
+
+float displayFontFindVlwSizeForHeight(lgfx::LGFXBase& gfx, int target_px) {
+  float lo = 0.2f;
+  float hi = 1.2f;
+  for (int i = 0; i < 16; ++i) {
+    const float mid = (lo + hi) * 0.5f;
+    if (displayFontMeasureVlwHeight(gfx, mid) < target_px) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return hi;
+}
+
+const lgfx::GFXfont* displayFontPickGfxClosest(
+    lgfx::LGFXBase& gfx, int target_px,
+    const lgfx::GFXfont* const* candidates, size_t count) {
+  const lgfx::GFXfont* best = candidates[0];
+  int best_diff = absDiff(displayFontMeasureGfxHeight(gfx, *best), target_px);
+
+  for (size_t i = 1; i < count; ++i) {
+    const int diff =
+        absDiff(displayFontMeasureGfxHeight(gfx, *candidates[i]), target_px);
+    if (diff < best_diff) {
+      best_diff = diff;
+      best = candidates[i];
+    }
+  }
+  return best;
+}
