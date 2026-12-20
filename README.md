@@ -144,7 +144,8 @@ Edit **`include/config.h`** for hardware and behavior:
 | Portal | `kPortalApName`, `kPortalIp`, `kPortalHostname` / `kPortalHostUrl` (mDNS; needs `-DWM_MDNS` in `platformio.ini`) |
 | Wi‑Fi timing | connect attempts, reconnect grace, portal timeout (`0` = no timeout) |
 | BOOT | `kBootPin`, `kBootResetHoldMs`, `kBootTapMinMs` |
-| Display SPI | pins, `kDisplayInvert`, `kDisplayRgbOrder`, `kDisplaySpiWriteHz` |
+| Display SPI | pins, `kDisplaySpiWriteHz`; round GC9A01: `kDisplayInvert`, `kDisplayRgbOrder`; 3.5″ ST7796S: `kLargeDisplayInvert`, `kLargeDisplayRgbOrder` (inversion depends on the module: the IPS panel needs it on) |
+| Aircraft color | `kRoundAircraftSwapRB`, `kLargeAircraftSwapRB`: software R/B swap of the aircraft color only. It keeps the aircraft red on a panel whose RGB order is wrong, so once a panel's RGB order is right its swap must be `false`. Round: if flipping `kDisplayRgbOrder` fixes the colors, also set `kRoundAircraftSwapRB = false`. Large: `kLargeAircraftSwapRB` stays `false` |
 | Default location | `kDefaultRadarLat`, `kDefaultRadarLon` (until portal overrides) |
 | ADS-B | `kAdsbFetchIntervalMs`, `kAdsbShowGroundAircraft` |
 

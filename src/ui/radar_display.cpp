@@ -86,14 +86,15 @@ StaticKey s_static_keys[kStaticSlots] = {};
  *  square, so a tick only needs to restore the square. */
 bool s_frame_has_static[kStaticSlots] = {};
 
-RadarPalette makePalette(bool bgr_panel) {
+RadarPalette makePalette(bool swap_aircraft_rb) {
   RadarPalette p;
   p.background = lgfx::color565(radar::kBgR, radar::kBgG, radar::kBgB);
   p.grid = lgfx::color565(radar::kGridR, radar::kGridG, radar::kGridB);
   p.label = lgfx::color565(255, 255, 255);
   p.center = lgfx::color565(255, 255, 255);
-  // BGR panels (GC9A01): swap R/B in color565 so logical red renders red.
-  if (bgr_panel) {
+  // Pre-swap R/B for the aircraft only, to keep it red on a panel whose
+  // rgb_order doesn't match its glass; see k*AircraftSwapRB in config.h.
+  if (swap_aircraft_rb) {
     p.aircraft =
         lgfx::color565(radar::kAircraftB, radar::kAircraftG, radar::kAircraftR);
   } else {
@@ -115,14 +116,14 @@ void initPalettes() {
   if (s_palettes_ready) {
     return;
   }
-  s_round_palette = makePalette(config::kDisplayRgbOrder);
-  s_large_palette = makePalette(config::kLargeDisplayRgbOrder);
+  s_round_palette = makePalette(config::kRoundAircraftSwapRB);
+  s_large_palette = makePalette(config::kLargeAircraftSwapRB);
   s_palettes_ready = true;
 }
 
 const RadarPalette& paletteFor(const screens::Screen& screen) {
-  // Keyed to the panel's color order (GC9A01 rounds are BGR, ST7796 is RGB),
-  // not to any layout property of the geometry.
+  // Keyed to the panel's aircraft R/B swap setting (k*AircraftSwapRB), not to
+  // any layout property of the geometry.
   return screenIsLarge(static_cast<size_t>(screen.id)) ? s_large_palette
                                                        : s_round_palette;
 }
