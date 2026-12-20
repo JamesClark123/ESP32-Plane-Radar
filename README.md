@@ -256,7 +256,7 @@ The release workflow builds firmware in CI and attaches the merged image to the 
 
 ## Unit tests
 
-The pure parsing and matching code (`services/airport_search`, `services/coordinate_input`) has host-side Unity tests that need no board:
+The pure parsing, matching and search-query code (`services/airport_search`, `services/coordinate_input`, `services/location_catalog`) has host-side Unity tests that need no board:
 
 ```bash
 pio test -e native

@@ -47,10 +47,28 @@ void test_rejects_out_of_range() {
   TEST_ASSERT_FALSE(parseLongitude("-200", &v));
 }
 
+void test_ignores_surrounding_spaces() {
+  double v = 0.0;
+  TEST_ASSERT_TRUE(parseLatitude(" 12", &v));
+  TEST_ASSERT_EQUAL_DOUBLE(12.0, v);
+  TEST_ASSERT_TRUE(parseLatitude("12 ", &v));
+  TEST_ASSERT_EQUAL_DOUBLE(12.0, v);
+  TEST_ASSERT_TRUE(parseLongitude("  -122.3088  ", &v));
+  TEST_ASSERT_EQUAL_DOUBLE(-122.3088, v);
+  TEST_ASSERT_TRUE(parseLatitude("\t.5\t", &v));
+  TEST_ASSERT_EQUAL_DOUBLE(0.5, v);
+  // The bounds still apply after trimming.
+  TEST_ASSERT_FALSE(parseLatitude(" 91 ", &v));
+}
+
 void test_rejects_malformed_text() {
   double v = 0.0;
-  const char* bad[] = {"", "-", ".", "-.", "1.2.3", "--5", "5-", "1E5",
-                       "12A", " 12", "12 ", "+12", "NAN", "INF"};
+  // Spaces are only trimmed from the ends: inside a number, or as the whole
+  // text, they are still an error.
+  const char* bad[] = {"",     "-",   ".",    "-.",  "1.2.3", "--5",
+                       "5-",   "1E5", "12A",  "+12", "NAN",   "INF",
+                       " ",    "   ", " - ",  "1 2", "- 12",  "12 .5",
+                       " . "};
   for (const char* text : bad) {
     TEST_ASSERT_FALSE_MESSAGE(parseDegrees(text, -1000.0, 1000.0, &v), text);
   }
@@ -71,6 +89,23 @@ void test_formats_coordinates_to_four_places() {
   TEST_ASSERT_EQUAL_STRING("47.4502, -122.3088", out);
 }
 
+void test_format_never_prints_negative_zero() {
+  char out[32];
+  formatCoordinates(-0.0, -0.0, out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING("0.0000, 0.0000", out);
+  // Tiny negatives round to zero at four places: no "-0.0000" either.
+  formatCoordinates(-0.00001, -0.000049, out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING("0.0000, 0.0000", out);
+  // A typed "-0" parses, and still formats as plain zero.
+  double lat = 1.0;
+  TEST_ASSERT_TRUE(parseLatitude("-0", &lat));
+  formatCoordinates(lat, 10.0, out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING("0.0000, 10.0000", out);
+  // Negatives that survive rounding keep their sign.
+  formatCoordinates(-0.0001, -0.00006, out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING("-0.0001, -0.0001", out);
+}
+
 void test_format_truncates_to_buffer() {
   char out[8];
   formatCoordinates(47.4502, -122.3088, out, sizeof(out));
@@ -83,9 +118,11 @@ int main() {
   RUN_TEST(test_parses_integers_and_bare_points);
   RUN_TEST(test_accepts_the_bounds);
   RUN_TEST(test_rejects_out_of_range);
+  RUN_TEST(test_ignores_surrounding_spaces);
   RUN_TEST(test_rejects_malformed_text);
   RUN_TEST(test_failed_parse_leaves_output_untouched);
   RUN_TEST(test_formats_coordinates_to_four_places);
+  RUN_TEST(test_format_never_prints_negative_zero);
   RUN_TEST(test_format_truncates_to_buffer);
   return UNITY_END();
 }
