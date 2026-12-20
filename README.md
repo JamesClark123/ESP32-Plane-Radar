@@ -27,7 +27,7 @@ Each screen shows live aircraft around **its own airport or location**, with the
 | Touch | Effect |
 |-------|--------|
 | **Tap the large screen** | Open the menu |
-| **Set location** | Browse airports (nearest first, prefilled from OurAirports) or **"Your current location"** (IP geolocation), then assign to any of the three screens. Drag to scroll; drag or tap the strip on the right edge to jump through the whole list |
+| **Set location** | Browse airports (US only, nearest first, prefilled from OurAirports; see [Runways](#runways)) or **"Your current location"** (IP geolocation), then assign to any of the three screens. Drag to scroll; drag or tap the strip on the right edge to jump through the whole list |
 | **Settings** | Per-screen radar range stepper |
 | **< Back** | Up one level (the list keeps its scroll position) |
 
@@ -116,9 +116,10 @@ Preset and miles/km choice persist across reboot (`planeradar` NVS namespace).
 
 ### Runways
 
-- US large and medium airports from OurAirports (`large_airport` + `medium_airport`, `iso_country` `US`; 916 airports), the same set the S3 touch UI lists; all open runway strips in range (helipads excluded)
-- Teal runway lines with one ICAO label per airport (e.g. `KJFK`); toggle in the Wi‑Fi setup portal
-- Update the embedded list: `python3 scripts/build_large_airports.py` (`AIRPORT_TYPES` and `COUNTRIES` at the top of the script choose which airports it keeps)
+- US large and medium airports from OurAirports (`large_airport` + `medium_airport`, `iso_country` `US`), the same set the S3 touch UI lists; all open runway strips in range (helipads excluded). The checked-in data has 916 airports (`kAirportCount` in `include/data/large_airports.h`)
+- **50 states + DC only.** Puerto Rico, Guam, the US Virgin Islands and the other territories have their own OurAirports country codes and are not included. Outside that area the overlay draws nothing, and the S3 airport list shows the nearest US airports, which may be far away
+- Teal runway lines and an ident label for each airport: the OurAirports ident, usually the ICAO code (e.g. `KJFK`), though some smaller fields show an FAA code such as `07FA`. The S3 airport list uses the same idents. Where labels would overlap, only the airport with the longest runway is labelled; every airport's runway lines are still drawn. Toggle in the Wi‑Fi setup portal
+- Update the embedded list: `python3 scripts/build_large_airports.py` (prints the new count). `AIRPORT_TYPES` and `COUNTRIES` near the top of the script choose which airports it keeps (widen `COUNTRIES` to cover other areas); airports without a 4-character ident are skipped
 
 ### Aircraft
 
