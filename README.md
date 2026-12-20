@@ -33,9 +33,11 @@ Each screen shows live aircraft around **its own airport or location**, with the
 | **Settings** | Per-screen radar range stepper |
 | **< Back** | Up one level (the list keeps its scroll position) |
 
+The on-screen keyboard (search, coordinates and names) types uppercase letters, digits, `-`, `.` and spaces, so multi-word searches like `SAN FRAN` and names like `MY HOUSE` work.
+
 "Your current location" uses [ip-api.com](https://ip-api.com)'s free endpoint. It is **HTTP only**, so anyone on the network path (a hostile Wi‑Fi network, a captive portal) can change the answer; the worst outcome is a radar pointed at the wrong place, and you can re-pick the location. The response is size-capped and validated. ip-api's free tier is for **non-commercial use** and allows 45 requests/minute; the device makes one request per pick.
 
-Assignments (including typed-in coordinates) and per-screen ranges persist across reboots (`screens` NVS namespace). The on-screen keyboard types uppercase letters, digits, `-` and `.`. Aircraft are fetched once per distinct location area per ~5 s cycle (requests ≥1 s apart), so the device stays a single polite consumer of adsb.fi. A new assignment is fetched right away, and screens whose location didn't change keep showing their aircraft meanwhile. First-time Wi‑Fi setup is unchanged; the BOOT button keeps the 3 s credential-reset hold (range taps are the C3 build's control — on the S3, range is set by touch).
+Assignments (including typed-in coordinates) and per-screen ranges persist across reboots (`screens` NVS namespace). Aircraft are fetched once per distinct location area per ~5 s cycle (requests ≥1 s apart), so the device stays a single polite consumer of adsb.fi. A new assignment is fetched right away, and screens whose location didn't change keep showing their aircraft meanwhile. First-time Wi‑Fi setup is unchanged; the BOOT button keeps the 3 s credential-reset hold (range taps are the C3 build's control — on the S3, range is set by touch).
 
 ### Wiring (ESP32-S3, shared SPI bus)
 
@@ -238,7 +240,7 @@ Put the board in download mode (hold **BOOT**, tap **RESET**), then flash with C
 
 | Workflow | When | Output |
 |----------|------|--------|
-| [Build](.github/workflows/build.yml) | Push / PR to `main` | Artifact `plane-radar-supermini` (merged + split `.bin` files, ~90 days) |
+| [Build](.github/workflows/build.yml) | Push / PR to `main` | Host unit tests (`pio test -e native`), then artifact `plane-radar-supermini` (merged + split `.bin` files, ~90 days) |
 | [Release](.github/workflows/release.yml) | Git tag `v*` (e.g. `v1.0.0`) | GitHub Release asset `plane-radar-v1.0.0.bin` + `.sha256` |
 
 To ship a version users can download:
@@ -258,7 +260,11 @@ The pure parsing and matching code (`services/airport_search`, `services/coordin
 pio test -e native
 ```
 
-`pio run` (and Upload in VS Code) builds only the `supermini` and `s3` boards (`default_envs` in `platformio.ini`); the `native` env exists for tests.
+The `-e native` is required. `pio run` (and Upload in VS Code) builds only the `supermini` and `s3` boards (`default_envs` in `platformio.ini`), and those boards set `test_ignore = *`, so a bare `pio test` (or the **Default → Advanced → Test** task in VS Code) runs no tests. Use the **native → Advanced → Test** task instead.
+
+`native` builds with the host's own C++17 compiler (`gcc`/`g++` or `clang` on `PATH`). Unlike the ESP32 toolchains, PlatformIO doesn't download one. Install it first if needed: `build-essential` on Debian/Ubuntu, the Xcode command-line tools on macOS (`xcode-select --install`), or MinGW-w64/MSYS2 on Windows.
+
+CI (the Build workflow) runs `pio test -e native` before building the firmware.
 
 ## Dependencies
 
