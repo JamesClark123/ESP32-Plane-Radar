@@ -3,6 +3,7 @@
 #include <lgfx/v1/lgfx_fonts.hpp>
 
 #include <cmath>
+#include <cstdint>
 
 #include "data/large_airports.h"
 #include "hardware/display_font.h"
@@ -15,6 +16,14 @@ namespace ui::runway {
 namespace {
 
 constexpr size_t kMaxAirportLabels = 32;
+
+// An airport this close to the radar centre is the screen's own airport.
+// Locations picked from the catalog store that airport's coordinates, so it
+// sits within a few metres of the centre.
+constexpr float kCenterAirportKm = 0.5f;
+
+// Label priority of the screen's own airport: above any runway length.
+constexpr uint16_t kCenterAirportPriority = UINT16_MAX;
 
 bool s_in_range[data::large_airports::kAirportCount];
 bool s_label_pending[data::large_airports::kAirportCount];
@@ -51,6 +60,27 @@ void applyRunwayLabelStyle(lgfx::LGFXBase& gfx) {
 }
 
 float e7ToDeg(int32_t e7) { return static_cast<float>(e7) * 1e-7f; }
+
+float distanceFromCenterKm(const data::large_airports::Airport& ap) {
+  float dx_km = 0.0f;
+  float dy_km = 0.0f;
+  float dist_km = 0.0f;
+  radar::offsetKmFromCenter(e7ToDeg(ap.lat_e7), e7ToDeg(ap.lon_e7), &dx_km,
+                            &dy_km, &dist_km);
+  return dist_km;
+}
+
+/**
+ * Label priority of an airport whose longest drawn runway is rw: the screen's
+ * own airport first, then the others by runway length.
+ */
+uint16_t labelPriority(const data::large_airports::Airport& ap,
+                       const data::large_airports::Runway& rw) {
+  if (distanceFromCenterKm(ap) < kCenterAirportKm) {
+    return kCenterAirportPriority;
+  }
+  return rw.length_m;
+}
 
 struct LabelRect {
   int left;
@@ -161,9 +191,10 @@ void drawLargeAirportRunways() {
   const float radius_km = radar::ctx().fetch_radius_km;
 
   uint16_t label_airports[kMaxAirportLabels];
-  // Label priority: the airport's longest drawn runway. kRunways lists each
-  // airport's runways longest-first, so that is the first one drawn.
-  uint16_t label_runway_m[kMaxAirportLabels];
+  // Label priority (labelPriority()): the screen's own airport, then the
+  // airport's longest drawn runway. kRunways lists each airport's runways
+  // longest-first, so that is the first one drawn.
+  uint16_t label_priority[kMaxAirportLabels];
   size_t label_count = 0;
 
   for (size_t i = 0; i < data::large_airports::kAirportCount; ++i) {
@@ -174,14 +205,9 @@ void drawLargeAirportRunways() {
   for (size_t i = 0; i < data::large_airports::kRunwayCount; ++i) {
     const auto& rw = data::large_airports::kRunways[i];
     const uint16_t ap_idx = rw.airport_idx;
+    const auto& ap = data::large_airports::kAirports[ap_idx];
     if (!s_in_range[ap_idx]) {
-      const auto& ap = data::large_airports::kAirports[ap_idx];
-      float dx_km = 0.0f;
-      float dy_km = 0.0f;
-      float dist_km = 0.0f;
-      radar::offsetKmFromCenter(e7ToDeg(ap.lat_e7), e7ToDeg(ap.lon_e7), &dx_km,
-                                &dy_km, &dist_km);
-      s_in_range[ap_idx] = (dist_km <= radius_km);
+      s_in_range[ap_idx] = (distanceFromCenterKm(ap) <= radius_km);
     }
     if (!s_in_range[ap_idx]) {
       continue;
@@ -191,7 +217,7 @@ void drawLargeAirportRunways() {
     }
     if (!s_label_pending[ap_idx] && label_count < kMaxAirportLabels) {
       s_label_pending[ap_idx] = true;
-      label_runway_m[label_count] = rw.length_m;
+      label_priority[label_count] = labelPriority(ap, rw);
       label_airports[label_count++] = ap_idx;
     }
   }
@@ -202,18 +228,19 @@ void drawLargeAirportRunways() {
 
   // Closely spaced airports (e.g. KLAX/KHHR, KSAN/KNZY) would draw
   // overlapping labels whose background boxes hide each other and the runway
-  // lines. Label the airport with the longest runway first and skip any label
-  // that would overlap one already drawn; its runways stay visible.
+  // lines. Label the screen's own airport first, then the others longest
+  // runway first, and skip any label that would overlap one already drawn;
+  // its runways stay visible.
   for (size_t i = 1; i < label_count; ++i) {
     const uint16_t ap = label_airports[i];
-    const uint16_t len = label_runway_m[i];
+    const uint16_t priority = label_priority[i];
     size_t j = i;
-    for (; j > 0 && label_runway_m[j - 1] < len; --j) {
+    for (; j > 0 && label_priority[j - 1] < priority; --j) {
       label_airports[j] = label_airports[j - 1];
-      label_runway_m[j] = label_runway_m[j - 1];
+      label_priority[j] = label_priority[j - 1];
     }
     label_airports[j] = ap;
-    label_runway_m[j] = len;
+    label_priority[j] = priority;
   }
 
   initRunwayLabelStyle(draw());
