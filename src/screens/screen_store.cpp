@@ -62,7 +62,10 @@ bool validLatLon(double lat, double lon) {
   return lat >= -90.0 && lat <= 90.0 && lon >= -180.0 && lon <= 180.0;
 }
 
-/** Load one screen from NVS; false when it has no saved state. */
+/**
+ * Load one screen from NVS; false when it has no saved state, or state this
+ * firmware can't use (an unknown kind, out-of-range coordinates).
+ */
 bool loadScreen(Preferences& prefs, Screen* s) {
   const size_t i = static_cast<size_t>(s->id);
   char key[16];
@@ -71,8 +74,12 @@ bool loadScreen(Preferences& prefs, Screen* s) {
     return false;
   }
   const uint8_t kind = prefs.getUChar(key, 0);
-  const bool known = kind <= static_cast<uint8_t>(LocationKind::kCustom);
-  s->location.kind = static_cast<LocationKind>(known ? kind : 0);
+  if (kind > static_cast<uint8_t>(LocationKind::kCustom)) {
+    // A kind from newer firmware: reseed with the portal default rather
+    // than keep its coordinates and title under the wrong kind.
+    return false;
+  }
+  s->location.kind = static_cast<LocationKind>(kind);
 
   keyFor(key, sizeof(key), i, "lat");
   s->location.lat = prefs.getDouble(key, config::kDefaultRadarLat);
