@@ -16,9 +16,10 @@
  *               MENU ─"Settings"────→ SETTINGS (screen picker → range) → RADAR
  * "< Back" always goes up one level (the list keeps its scroll position when
  * you back out of the screen picker); the menu's Back/Close and an idle
- * timeout (longer while typing a search) return to RADAR without changes. Every exit marks the large screen
- * for a full radar redraw. The geolocation lookup runs in the background, so
- * the round radars keep animating while "Locating..." shows.
+ * timeout (longer while an on-screen keyboard is open: the search or a
+ * coordinates field) return to RADAR without changes. Every exit marks the
+ * large screen for a full radar redraw. The geolocation lookup runs in the
+ * background, so the round radars keep animating while "Locating..." shows.
  */
 #include "ui/touch/touch_ui.h"
 
@@ -63,7 +64,10 @@ enum class State : uint8_t {
 };
 
 constexpr unsigned long kIdleTimeoutMs = 20000;
-/** Longer idle timeout while typing, so a pause doesn't drop the text. */
+/**
+ * Longer idle timeout while an on-screen keyboard is open (search or a
+ * coordinates field), so a pause while typing doesn't leave the screen.
+ */
 constexpr unsigned long kTypingIdleTimeoutMs = 90000;
 constexpr unsigned long kMessageMs = 1800;
 /** Give up on geolocation after this long (caps slow DNS, too). */
@@ -348,7 +352,10 @@ void serviceLocating() {
 
 /** How long the UI may sit untouched in `state` before returning to RADAR. */
 unsigned long idleTimeoutMs(State state) {
-  return state == State::kSearchEntry ? kTypingIdleTimeoutMs : kIdleTimeoutMs;
+  const bool typing =
+      state == State::kSearchEntry ||
+      (state == State::kCustomLocation && custom_location::isTyping());
+  return typing ? kTypingIdleTimeoutMs : kIdleTimeoutMs;
 }
 
 /** Time-driven transitions: lookups, notices, and the idle timeout. */

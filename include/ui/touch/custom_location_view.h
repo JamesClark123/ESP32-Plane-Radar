@@ -35,6 +35,12 @@ void clear();
 void keepDraft();
 
 /**
+ * True while a field's on-screen keyboard is open, so the caller can give
+ * typing the same longer idle timeout as the search keyboard.
+ */
+bool isTyping();
+
+/**
  * Apply a tap on the form or its field keyboard. On kSubmit, `*out` holds
  * the custom location (titled with the name, or the coordinates).
  */
