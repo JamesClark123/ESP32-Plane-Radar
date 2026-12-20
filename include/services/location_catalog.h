@@ -40,6 +40,8 @@ void sortByDistanceFrom(double lat, double lon);
  * Keep only the airport entries matching `query` (see
  * airport_search::matches), in the current order; "" lists every airport.
  * Entry 0 stays first either way, and count() shrinks to the matches.
+ * The query is stored trimmed, with runs of spaces collapsed to one, and
+ * cut to airport_search::kMaxQueryLen; an all-space query clears the search.
  */
 void setSearchQuery(const char* query);
 

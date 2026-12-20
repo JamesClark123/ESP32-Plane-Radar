@@ -130,7 +130,21 @@ void sortByDistanceFrom(double lat, double lon) {
 }
 
 void setSearchQuery(const char* query) {
-  snprintf(s_query, sizeof(s_query), "%s", query);
+  // Store words separated by single spaces, without leading or trailing
+  // ones: an all-space query becomes "" (unfiltered), and the search bar
+  // shows "SEA" rather than " SEA ".
+  size_t n = 0;
+  for (const char* p = query; *p != '\0' && n + 1 < sizeof(s_query); ++p) {
+    if (*p != ' ') {
+      s_query[n++] = *p;
+    } else if (n > 0 && s_query[n - 1] != ' ') {
+      s_query[n++] = ' ';
+    }
+  }
+  if (n > 0 && s_query[n - 1] == ' ') {
+    --n;
+  }
+  s_query[n] = '\0';
   ensureOrder();
   rebuildVisible();
 }
