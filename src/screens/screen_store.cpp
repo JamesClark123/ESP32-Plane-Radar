@@ -71,7 +71,8 @@ bool loadScreen(Preferences& prefs, Screen* s) {
     return false;
   }
   const uint8_t kind = prefs.getUChar(key, 0);
-  s->location.kind = static_cast<LocationKind>(kind <= 2 ? kind : 0);
+  const bool known = kind <= static_cast<uint8_t>(LocationKind::kCustom);
+  s->location.kind = static_cast<LocationKind>(known ? kind : 0);
 
   keyFor(key, sizeof(key), i, "lat");
   s->location.lat = prefs.getDouble(key, config::kDefaultRadarLat);

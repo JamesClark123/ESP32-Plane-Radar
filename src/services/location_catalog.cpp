@@ -7,6 +7,7 @@
 
 #include "data/large_airports.h"
 #include "services/airport_search.h"
+#include "services/coordinate_input.h"
 #include "services/geo_math.h"
 #include "services/geolocate.h"
 
@@ -98,6 +99,19 @@ screens::Location currentLocationFrom(const geo::GeoResult& found) {
     // fit their bezel.
     snprintf(loc.ident, sizeof(loc.ident), "HERE");
     snprintf(loc.title, sizeof(loc.title), "Current location");
+  }
+  return loc;
+}
+
+screens::Location customLocation(double lat, double lon, const char* name) {
+  screens::Location loc = {};
+  loc.kind = screens::LocationKind::kCustom;
+  loc.lat = lat;
+  loc.lon = lon;
+  if (name != nullptr && name[0] != '\0') {
+    snprintf(loc.title, sizeof(loc.title), "%s", name);
+  } else {
+    coordinate_input::formatCoordinates(lat, lon, loc.title, sizeof(loc.title));
   }
   return loc;
 }
