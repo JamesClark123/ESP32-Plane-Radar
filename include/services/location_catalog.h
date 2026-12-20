@@ -10,8 +10,8 @@ namespace services::catalog {
 /**
  * The browsable list of assignable locations: entry 0 is always "Your current
  * location" (resolved via IP geolocation when picked), followed by the
- * bundled large-airport catalog. sortByDistanceFrom() orders the airport
- * entries nearest-first; labels render as "IDENT Name".
+ * bundled US airport catalog (large and medium airports). sortByDistanceFrom()
+ * orders the airport entries nearest-first; labels render as "IDENT Name".
  */
 
 /** Total entries (1 + airport count). */

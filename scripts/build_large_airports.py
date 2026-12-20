@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Build runway dataset from OurAirports (large_airport only)."""
+"""Build the airport + runway dataset from OurAirports.
+
+Keeps large and medium airports in the United States (see AIRPORT_TYPES and
+COUNTRIES). The output keeps its historical large_airports file names.
+"""
 
 from __future__ import annotations
 
@@ -22,6 +26,12 @@ RUNWAYS_URL = (
     "https://raw.githubusercontent.com/davidmegginson/ourairports-data/main/"
     "runways.csv"
 )
+
+# Airports kept in the catalog and runway overlay: the major hubs plus the
+# regional fields with scheduled service, US only.
+AIRPORT_TYPES = {"large_airport", "medium_airport"}
+COUNTRIES = {"US"}
+
 
 def fetch_csv(url: str) -> list[dict[str, str]]:
     with urllib.request.urlopen(url, timeout=60) as resp:
@@ -152,7 +162,9 @@ def build_dataset() -> tuple[
 
     large_idents: dict[str, tuple[str, int, int]] = {}
     for a in airports:
-        if a.get("type") != "large_airport":
+        if a.get("type") not in AIRPORT_TYPES:
+            continue
+        if a.get("iso_country") not in COUNTRIES:
             continue
         ident = (a.get("ident") or "").strip()
         if len(ident) != 4:
