@@ -8,7 +8,7 @@
  *                                     LOCATION_LIST ─"current"→ LOCATING ─┘
  *                                     LOCATION_LIST ─search box→ SEARCH_ENTRY
  *                                       (Done filters the list, Back keeps it)
- *               MENU ─"Settings"────→ SETTINGS_PICK ─screen→ RANGE_ADJUST → RADAR
+ *               MENU ─"Settings"────→ SETTINGS (screen picker → range) → RADAR
  * "< Back" always goes up one level (the list keeps its scroll position when
  * you back out of the screen picker); the menu's Back/Close and an idle
  * timeout (longer while typing a search) return to RADAR without changes. Every exit marks the large screen
@@ -28,10 +28,10 @@
 #include "services/geolocate.h"
 #include "services/location_catalog.h"
 #include "services/radar_location.h"
-#include "ui/radar_range.h"
 #include "ui/touch/keyboard_view.h"
 #include "ui/touch/location_list_view.h"
 #include "ui/touch/screen_settings_view.h"
+#include "ui/touch/settings_flow.h"
 #include "ui/touch/touch_input.h"
 #include "ui/touch/touch_widgets.h"
 
@@ -48,8 +48,8 @@ enum class State : uint8_t {
   /** Typing an airport search on the on-screen keyboard. */
   kSearchEntry,
   kTargetPicker,
-  kSettingsPick,
-  kRangeAdjust,
+  /** The settings flow (settings_flow): screen picker, then range. */
+  kSettings,
   /** Transient notice (e.g. geolocation failed); returns to the list. */
   kMessage,
 };
@@ -66,7 +66,6 @@ unsigned long s_last_interaction_ms = 0;
 unsigned long s_message_until_ms = 0;
 unsigned long s_locate_deadline_ms = 0;
 screens::Location s_pending_location = {};
-screens::ScreenId s_settings_screen = screens::ScreenId::kRound1;
 
 Rect menuLocationRect() { return {60, 70, 360, 64}; }
 Rect menuSettingsRect() { return {60, 150, 360, 64}; }
@@ -120,9 +119,9 @@ void applySearch(const char* query) {
   s_state = State::kLocationList;
 }
 
-void openSettingsPick() {
-  screen_picker::open("Settings");
-  s_state = State::kSettingsPick;
+void openSettings() {
+  settings_flow::open();
+  s_state = State::kSettings;
 }
 
 void openTargetPicker(const screens::Location& loc) {
@@ -151,7 +150,7 @@ void handleMenuTap(int16_t x, int16_t y) {
   if (menuLocationRect().contains(x, y)) {
     openLocationList();
   } else if (menuSettingsRect().contains(x, y)) {
-    openSettingsPick();
+    openSettings();
   } else if (menuCloseRect().contains(x, y) ||
              headerBackRect().contains(x, y)) {
     exitToRadar();
@@ -214,43 +213,15 @@ void handleTargetPickerTap(int16_t x, int16_t y) {
   exitToRadar();
 }
 
-void handleSettingsPickTap(int16_t x, int16_t y) {
-  if (headerBackRect().contains(x, y)) {
-    openMenu();
-    return;
-  }
-  if (!screen_picker::hitTest(x, y, &s_settings_screen)) {
-    return;
-  }
-  range_settings::open(s_settings_screen);
-  s_state = State::kRangeAdjust;
-}
-
-void stepRange(int direction) {
-  const screens::Screen& s = screens::get(s_settings_screen);
-  const int count = static_cast<int>(ui::radar::kRangePresetCount);
-  const int next = (static_cast<int>(s.range_index) + direction + count) % count;
-  screens::setRangeIndex(s_settings_screen, static_cast<uint8_t>(next));
-  services::fetch::planAreas();
-  range_settings::refresh(s_settings_screen);
-}
-
-void handleRangeAdjustTap(int16_t x, int16_t y) {
-  if (headerBackRect().contains(x, y)) {
-    openSettingsPick();
-    return;
-  }
-  switch (range_settings::hitTest(x, y)) {
-    case range_settings::Action::kDecrease:
-      stepRange(-1);
+void handleSettingsTap(int16_t x, int16_t y) {
+  switch (settings_flow::handleTap(x, y)) {
+    case settings_flow::Action::kBack:
+      openMenu();
       break;
-    case range_settings::Action::kIncrease:
-      stepRange(1);
-      break;
-    case range_settings::Action::kDone:
+    case settings_flow::Action::kDone:
       exitToRadar();
       break;
-    case range_settings::Action::kNone:
+    case settings_flow::Action::kNone:
       break;
   }
 }
@@ -280,11 +251,8 @@ void handleTap(int16_t x, int16_t y) {
     case State::kTargetPicker:
       handleTargetPickerTap(x, y);
       break;
-    case State::kSettingsPick:
-      handleSettingsPickTap(x, y);
-      break;
-    case State::kRangeAdjust:
-      handleRangeAdjustTap(x, y);
+    case State::kSettings:
+      handleSettingsTap(x, y);
       break;
     case State::kMessage:
       break;  // the message dismisses itself
