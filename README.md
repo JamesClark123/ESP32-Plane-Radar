@@ -28,8 +28,8 @@ Each screen shows live aircraft around **its own airport or location**, with the
 |-------|--------|
 | **Tap the large screen** | Open the menu |
 | **Set location** | Browse airports (nearest first, prefilled from OurAirports), **"Your current location"** (IP geolocation) or **"Enter coordinates"**, then assign to any of the three screens. Drag to scroll; drag or tap the strip on the right edge to jump through the whole list |
-| **Search** (top of the airport list) | Tap the search bar and type on the on-screen keyboard; **Done** keeps only airports whose code or name contains every word you typed (`SEA`, `SAN FRAN`). **X** clears the search |
-| **Enter coordinates** | Type a latitude and longitude in decimal degrees (e.g. `47.4502`, `-122.3088`) and an optional name, then pick a screen. The screen is titled with the name, or with the coordinates if you leave it empty |
+| **Search** (top of the airport list) | Tap the search bar and type on the on-screen keyboard; **Done** keeps only airports whose code or name contains every word you typed (`SEA`, `SAN FRAN`). Punctuation is ignored, so `OHARE` finds O'Hare and `ST JOHNS` finds St. John's. **X** clears the search |
+| **Enter coordinates** | Type a latitude and longitude in decimal degrees (e.g. `47.4502`, `-122.3088`) and an optional name, then pick a screen. The screen is titled with the name, or with the coordinates if you leave it empty (the round panels then show `PIN`). Spaces around a value or name are ignored |
 | **Settings** | Per-screen radar range stepper |
 | **< Back** | Up one level (the list keeps its scroll position) |
 
