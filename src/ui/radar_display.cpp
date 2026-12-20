@@ -92,8 +92,8 @@ RadarPalette makePalette(bool swap_aircraft_rb) {
   p.grid = lgfx::color565(radar::kGridR, radar::kGridG, radar::kGridB);
   p.label = lgfx::color565(255, 255, 255);
   p.center = lgfx::color565(255, 255, 255);
-  // Some panels (the GC9A01 rounds) need R/B swapped in color565 for the
-  // aircraft to render red; see k*AircraftSwapRB in config.h.
+  // Pre-swap R/B for the aircraft only, to keep it red on a panel whose
+  // rgb_order doesn't match its glass; see k*AircraftSwapRB in config.h.
   if (swap_aircraft_rb) {
     p.aircraft =
         lgfx::color565(radar::kAircraftB, radar::kAircraftG, radar::kAircraftR);

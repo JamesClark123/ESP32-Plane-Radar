@@ -9,7 +9,8 @@
 
 namespace ui::radar {
 
-/** Per-panel RGB565 palette (the aircraft red needs an R/B swap on BGR panels). */
+/** Per-panel RGB565 palette (the aircraft color may be R/B pre-swapped per panel;
+ *  see k*AircraftSwapRB in config.h). */
 struct RadarPalette {
   uint16_t background;
   uint16_t grid;

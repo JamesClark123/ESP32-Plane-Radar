@@ -51,8 +51,12 @@ constexpr int kDisplayWidth = kRoundDisplaySize;
 constexpr int kDisplayHeight = kRoundDisplaySize;
 
 constexpr uint32_t kDisplaySpiWriteHz = 40000000;
-// GC9A01 modules often need invert + BGR for correct black/green output
+/** GC9A01 round panels: inversion on. */
 constexpr bool kDisplayInvert = true;
+/** GC9A01 round panels: LovyanGFX rgb_order (MADCTL RGB/BGR bit). true sends
+ *  MAD_RGB; LovyanGFX's own GC9A01 default is false (MAD_BGR). Flip this if red
+ *  and blue are swapped across the whole round screen, and then set
+ *  kRoundAircraftSwapRB to false as well (see below). */
 constexpr bool kDisplayRgbOrder = true;
 /** ST7796S large panel (IPS): needs inversion on, or every color shows as its
  *  negative (the dark radar background turns near-white). */
@@ -60,9 +64,19 @@ constexpr bool kLargeDisplayInvert = true;
 /** ST7796S large panel: LovyanGFX rgb_order (MADCTL RGB/BGR bit). Flip this if
  *  red and blue are swapped across the whole large screen. */
 constexpr bool kLargeDisplayRgbOrder = false;
-/** Software R/B pre-swap of the radar aircraft color, per panel. Independent of
- *  the rgb_order flags above: flipping a panel's rgb_order already fixes every
- *  color on it, aircraft included, so leave these alone when doing that. */
+/** Software R/B pre-swap of the radar aircraft color, per panel. Every color
+ *  takes the same path to the panel and no other color is pre-swapped, so this
+ *  is only right on a panel whose rgb_order doesn't match its glass: it keeps
+ *  the aircraft red while everything else on that panel shows R/B swapped.
+ *  It is tied to the panel's rgb_order, not independent of it. Once a panel's
+ *  rgb_order is right, its swap must be false:
+ *  - Round: kDisplayRgbOrder and kRoundAircraftSwapRB go together. If flipping
+ *    kDisplayRgbOrder fixes the round colors, set kRoundAircraftSwapRB = false,
+ *    or the aircraft turns blue. (true is the value the code shipped with; the
+ *    rounds' color order is not yet checked on hardware. A cyan type tag or
+ *    cyan status-screen yellow on a round means it is R/B swapped.)
+ *  - Large: false is already the value for a correct rgb_order. Keep it false
+ *    if you flip kLargeDisplayRgbOrder. */
 constexpr bool kRoundAircraftSwapRB = true;
 constexpr bool kLargeAircraftSwapRB = false;
 
