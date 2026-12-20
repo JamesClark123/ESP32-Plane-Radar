@@ -33,6 +33,14 @@ bool airportLocation(size_t i, screens::Location* out);
  */
 screens::Location currentLocationFrom(const geo::GeoResult& found);
 
+/**
+ * A typed-in location: titled `name` with surrounding whitespace trimmed.
+ * When that leaves it empty, the title is the coordinates themselves
+ * ("47.4502, -122.3088") and the ident is "PIN", which the round panels
+ * show instead of a cut-off coordinate pair.
+ */
+screens::Location customLocation(double lat, double lon, const char* name);
+
 /** Order airport entries by distance from (lat, lon); entry 0 stays first. */
 void sortByDistanceFrom(double lat, double lon);
 

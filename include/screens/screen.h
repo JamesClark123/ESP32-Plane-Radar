@@ -18,6 +18,8 @@ enum class LocationKind : uint8_t {
   kAirport = 1,
   /** "Your current location" resolved via IP geolocation at assignment time. */
   kCurrent = 2,
+  /** Coordinates typed on the touchscreen, with an optional name. */
+  kCustom = 3,
 };
 
 /** A place a screen watches. `title` empty ⇒ no title drawn on that screen. */

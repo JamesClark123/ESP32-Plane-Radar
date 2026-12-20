@@ -8,6 +8,7 @@
 
 #include "data/large_airports.h"
 #include "services/airport_search.h"
+#include "services/coordinate_input.h"
 #include "services/geo_math.h"
 #include "services/geolocate.h"
 
@@ -99,6 +100,33 @@ screens::Location currentLocationFrom(const geo::GeoResult& found) {
     // fit their bezel.
     snprintf(loc.ident, sizeof(loc.ident), "HERE");
     snprintf(loc.title, sizeof(loc.title), "Current location");
+  }
+  return loc;
+}
+
+screens::Location customLocation(double lat, double lon, const char* name) {
+  screens::Location loc = {};
+  loc.kind = screens::LocationKind::kCustom;
+  loc.lat = lat;
+  loc.lon = lon;
+  // Trim the name: the keyboard has a Space key, and a blank or padded
+  // title would hide the round panels' "S" label or sit off-center.
+  if (name != nullptr) {
+    while (std::isspace(static_cast<unsigned char>(*name))) {
+      ++name;
+    }
+    snprintf(loc.title, sizeof(loc.title), "%s", name);
+    size_t len = strlen(loc.title);
+    while (len > 0 &&
+           std::isspace(static_cast<unsigned char>(loc.title[len - 1]))) {
+      loc.title[--len] = '\0';
+    }
+  }
+  if (loc.title[0] == '\0') {
+    // The round panels show the compact ident: cut to fit their bezel, the
+    // coordinate title would lose its longitude and read as a number.
+    snprintf(loc.ident, sizeof(loc.ident), "PIN");
+    coordinate_input::formatCoordinates(lat, lon, loc.title, sizeof(loc.title));
   }
   return loc;
 }
