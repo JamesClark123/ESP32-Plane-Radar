@@ -8,12 +8,18 @@
  *                                     LOCATION_LIST ─"current"→ LOCATING ─┘
  *                                     LOCATION_LIST ─search box→ SEARCH_ENTRY
  *                                       (Done filters the list, Back keeps it)
+ *                                     LOCATION_LIST ─"Enter coordinates"→
+ *                                       CUSTOM_LOCATION ─Next→ TARGET_PICKER
+ *                                       (the form keeps its text until it is
+ *                                       assigned; the picker's Back returns
+ *                                       to it)
  *               MENU ─"Settings"────→ SETTINGS (screen picker → range) → RADAR
  * "< Back" always goes up one level (the list keeps its scroll position when
  * you back out of the screen picker); the menu's Back/Close and an idle
- * timeout (longer while typing a search) return to RADAR without changes. Every exit marks the large screen
- * for a full radar redraw. The geolocation lookup runs in the background, so
- * the round radars keep animating while "Locating..." shows.
+ * timeout (longer while an on-screen keyboard is open: the search or a
+ * coordinates field) return to RADAR without changes. Every exit marks the
+ * large screen for a full radar redraw. The geolocation lookup runs in the
+ * background, so the round radars keep animating while "Locating..." shows.
  */
 #include "ui/touch/touch_ui.h"
 
@@ -28,6 +34,7 @@
 #include "services/geolocate.h"
 #include "services/location_catalog.h"
 #include "services/radar_location.h"
+#include "ui/touch/custom_location_view.h"
 #include "ui/touch/keyboard_view.h"
 #include "ui/touch/location_list_view.h"
 #include "ui/touch/screen_settings_view.h"
@@ -47,6 +54,8 @@ enum class State : uint8_t {
   kLocating,
   /** Typing an airport search on the on-screen keyboard. */
   kSearchEntry,
+  /** Typing a custom lat/lon (and optional name). */
+  kCustomLocation,
   kTargetPicker,
   /** The settings flow (settings_flow): screen picker, then range. */
   kSettings,
@@ -55,7 +64,10 @@ enum class State : uint8_t {
 };
 
 constexpr unsigned long kIdleTimeoutMs = 20000;
-/** Longer idle timeout while typing, so a pause doesn't drop the text. */
+/**
+ * Longer idle timeout while an on-screen keyboard is open (search or a
+ * coordinates field), so a pause while typing doesn't leave the screen.
+ */
 constexpr unsigned long kTypingIdleTimeoutMs = 90000;
 constexpr unsigned long kMessageMs = 1800;
 /** Give up on geolocation after this long (caps slow DNS, too). */
@@ -80,9 +92,21 @@ void openMenu() {
   s_state = State::kMenu;
 }
 
-void exitToRadar() {
+/**
+ * Bookkeeping for every way the UI is torn down mid-flow (exitToRadar() and
+ * init() on Wi-Fi loss): keep the form's field-keyboard text and drop any
+ * geolocation lookup.
+ */
+void leaveUi() {
+  if (s_state == State::kCustomLocation) {
+    custom_location::keepDraft();
+  }
   services::geo::abandonLookup();
   s_state = State::kRadar;
+}
+
+void exitToRadar() {
+  leaveUi();
   screens::markNeedsRedraw(
       static_cast<screens::ScreenId>(largeScreenIndex()));
 }
@@ -117,6 +141,11 @@ void applySearch(const char* query) {
   uiGfx().fillScreen(uiColors().background);
   location_list::open();
   s_state = State::kLocationList;
+}
+
+void openCustomLocation() {
+  custom_location::open();
+  s_state = State::kCustomLocation;
 }
 
 void openSettings() {
@@ -179,8 +208,10 @@ void handleLocationListTap(int16_t x, int16_t y) {
     return;
   }
   screens::Location loc = {};
-  if (entry == 0) {
+  if (entry == services::catalog::kCurrentLocationEntry) {
     startLocating();
+  } else if (entry == services::catalog::kCustomLocationEntry) {
+    openCustomLocation();
   } else if (services::catalog::airportLocation(entry, &loc)) {
     openTargetPicker(loc);
   }
@@ -199,9 +230,29 @@ void handleSearchEntryTap(int16_t x, int16_t y) {
   }
 }
 
+void handleCustomLocationTap(int16_t x, int16_t y) {
+  screens::Location loc = {};
+  switch (custom_location::handleTap(x, y, &loc)) {
+    case custom_location::Action::kSubmit:
+      openTargetPicker(loc);
+      break;
+    case custom_location::Action::kBack:
+      returnToLocationList();
+      break;
+    case custom_location::Action::kNone:
+      break;
+  }
+}
+
 void handleTargetPickerTap(int16_t x, int16_t y) {
+  const bool from_form =
+      s_pending_location.kind == screens::LocationKind::kCustom;
   if (headerBackRect().contains(x, y)) {
-    returnToLocationList();
+    if (from_form) {
+      openCustomLocation();
+    } else {
+      returnToLocationList();
+    }
     return;
   }
   screens::ScreenId id;
@@ -209,6 +260,9 @@ void handleTargetPickerTap(int16_t x, int16_t y) {
     return;
   }
   screens::assignLocation(id, s_pending_location);
+  if (from_form) {
+    custom_location::clear();
+  }
   services::fetch::planAreas();
   exitToRadar();
 }
@@ -247,6 +301,9 @@ void handleTap(int16_t x, int16_t y) {
       break;
     case State::kSearchEntry:
       handleSearchEntryTap(x, y);
+      break;
+    case State::kCustomLocation:
+      handleCustomLocationTap(x, y);
       break;
     case State::kTargetPicker:
       handleTargetPickerTap(x, y);
@@ -295,7 +352,10 @@ void serviceLocating() {
 
 /** How long the UI may sit untouched in `state` before returning to RADAR. */
 unsigned long idleTimeoutMs(State state) {
-  return state == State::kSearchEntry ? kTypingIdleTimeoutMs : kIdleTimeoutMs;
+  const bool typing =
+      state == State::kSearchEntry ||
+      (state == State::kCustomLocation && custom_location::isTyping());
+  return typing ? kTypingIdleTimeoutMs : kIdleTimeoutMs;
 }
 
 /** Time-driven transitions: lookups, notices, and the idle timeout. */
@@ -315,8 +375,7 @@ void serviceTimers(bool active) {
 }  // namespace
 
 void init() {
-  services::geo::abandonLookup();
-  s_state = State::kRadar;
+  leaveUi();
   s_last_interaction_ms = millis();
   touch_input::start();
   // Until loop() pumps the UI again (status/portal screens show meanwhile),

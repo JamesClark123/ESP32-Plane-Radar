@@ -84,14 +84,14 @@ bool ensureViewSprite() {
 
 void drawRow(lgfx::LovyanGFX& target, size_t entry, int16_t y) {
   const UiColors& c = uiColors();
-  const bool is_current = entry == 0;
-  const uint16_t bg = is_current ? c.panel : c.background;
+  const bool is_fixed = entry < services::catalog::kFirstAirportEntry;
+  const uint16_t bg = is_fixed ? c.panel : c.background;
   target.fillRect(0, y, rowWidth(), kRowH, bg);
   target.drawFastHLine(0, y + kRowH - 1, rowWidth(), c.panel);
 
   char label[40];
   services::catalog::entryLabel(entry, label, sizeof(label));
-  target.setTextColor(is_current ? c.accent : c.text, bg);
+  target.setTextColor(is_fixed ? c.accent : c.text, bg);
   target.drawString(label, kRowTextX, y + kRowH / 2);
 }
 
@@ -158,7 +158,9 @@ void drawRows(lgfx::LovyanGFX& target, int16_t top) {
        ++entry, y = static_cast<int16_t>(y + kRowH)) {
     drawRow(target, entry, y);
   }
-  if (searchActive() && services::catalog::count() == 1 && y < bottom) {
+  const bool no_matches =
+      services::catalog::count() == services::catalog::kFirstAirportEntry;
+  if (searchActive() && no_matches && y < bottom) {
     drawNoMatchesNote(target, y);
     y = static_cast<int16_t>(y + kRowH);
   }
