@@ -62,9 +62,22 @@ bool validLatLon(double lat, double lon) {
   return lat >= -90.0 && lat <= 90.0 && lon >= -180.0 && lon <= 180.0;
 }
 
+/** The screen's saved range preset; the default when missing or invalid. */
+uint8_t loadRange(Preferences& prefs, size_t index) {
+  char key[16];
+  keyFor(key, sizeof(key), index, "range");
+  const uint8_t range = prefs.getUChar(key, ui::radar::kDefaultRangeIndex);
+  return range < ui::radar::kRangePresetCount ? range
+                                              : ui::radar::kDefaultRangeIndex;
+}
+
 /**
  * Load one screen from NVS; false when it has no saved state, or state this
- * firmware can't use (an unknown kind, out-of-range coordinates).
+ * firmware can't use (out-of-range coordinates), so init() reseeds it.
+ *
+ * A location kind from newer firmware loads as the portal default with the
+ * saved range kept. Nothing is written back, so that firmware finds its own
+ * state again after a re-upgrade, unless the screen is changed here first.
  */
 bool loadScreen(Preferences& prefs, Screen* s) {
   const size_t i = static_cast<size_t>(s->id);
@@ -75,9 +88,9 @@ bool loadScreen(Preferences& prefs, Screen* s) {
   }
   const uint8_t kind = prefs.getUChar(key, 0);
   if (kind > static_cast<uint8_t>(LocationKind::kCustom)) {
-    // A kind from newer firmware: reseed with the portal default rather
-    // than keep its coordinates and title under the wrong kind.
-    return false;
+    s->location = defaultLocation();
+    s->range_index = loadRange(prefs, i);
+    return true;
   }
   s->location.kind = static_cast<LocationKind>(kind);
 
@@ -94,10 +107,7 @@ bool loadScreen(Preferences& prefs, Screen* s) {
   keyFor(key, sizeof(key), i, "title");
   prefs.getString(key, s->location.title, sizeof(s->location.title));
 
-  keyFor(key, sizeof(key), i, "range");
-  const uint8_t range = prefs.getUChar(key, ui::radar::kDefaultRangeIndex);
-  s->range_index =
-      range < ui::radar::kRangePresetCount ? range : ui::radar::kDefaultRangeIndex;
+  s->range_index = loadRange(prefs, i);
   return true;
 }
 
