@@ -1,6 +1,7 @@
 #include "services/location_catalog.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -113,9 +114,23 @@ screens::Location customLocation(double lat, double lon, const char* name) {
   loc.kind = screens::LocationKind::kCustom;
   loc.lat = lat;
   loc.lon = lon;
-  if (name != nullptr && name[0] != '\0') {
+  // Trim the name: the keyboard has a Space key, and a blank or padded
+  // title would hide the round panels' "S" label or sit off-center.
+  if (name != nullptr) {
+    while (std::isspace(static_cast<unsigned char>(*name))) {
+      ++name;
+    }
     snprintf(loc.title, sizeof(loc.title), "%s", name);
-  } else {
+    size_t len = strlen(loc.title);
+    while (len > 0 &&
+           std::isspace(static_cast<unsigned char>(loc.title[len - 1]))) {
+      loc.title[--len] = '\0';
+    }
+  }
+  if (loc.title[0] == '\0') {
+    // The round panels show the compact ident: cut to fit their bezel, the
+    // coordinate title would lose its longitude and read as a number.
+    snprintf(loc.ident, sizeof(loc.ident), "PIN");
     coordinate_input::formatCoordinates(lat, lon, loc.title, sizeof(loc.title));
   }
   return loc;
@@ -149,7 +164,23 @@ void sortByDistanceFrom(double lat, double lon) {
 }
 
 void setSearchQuery(const char* query) {
-  snprintf(s_query, sizeof(s_query), "%s", query);
+  // Store the words matches() sees (runs of letters and digits) separated
+  // by single spaces, without leading or trailing ones. Any other char
+  // separates words there, so it becomes a space here: a query of only
+  // spaces, "-" or "." becomes "" (unfiltered), and the search bar shows
+  // "SEA" rather than " SEA -", and "ST JOHNS" for "ST.JOHNS".
+  size_t n = 0;
+  for (const char* p = query; *p != '\0' && n + 1 < sizeof(s_query); ++p) {
+    if (std::isalnum(static_cast<unsigned char>(*p))) {
+      s_query[n++] = *p;
+    } else if (n > 0 && s_query[n - 1] != ' ') {
+      s_query[n++] = ' ';
+    }
+  }
+  if (n > 0 && s_query[n - 1] == ' ') {
+    --n;
+  }
+  s_query[n] = '\0';
   ensureOrder();
   rebuildVisible();
 }
