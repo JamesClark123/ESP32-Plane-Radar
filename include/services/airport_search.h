@@ -14,8 +14,9 @@ constexpr size_t kMaxQueryLen = 16;
  * spaces, "-" and "." all separate them. Case is ignored, and so is
  * punctuation in the name: "ohare", "o hare" find "Chicago O'Hare", and
  * "st johns", "st.johns" find "St. John's". A word never matches across a
- * space in the name ("sea" doesn't find "Boise Air"). A query with no
- * letters or digits matches every airport. Pure: no Arduino dependencies.
+ * space in the name ("sea" doesn't find "Boise Air"). Every query word is
+ * compared in full, however long. A query with no letters or digits matches
+ * every airport. Pure: no Arduino dependencies.
  */
 bool matches(const char* ident, const char* name, const char* query);
 

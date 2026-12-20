@@ -61,7 +61,13 @@ bool matches(const char* ident, const char* name, const char* query) {
   const char* word = skipSeparators(query);
   while (*word != '\0') {
     const size_t len = wordLength(word);
-    char folded_word[kMaxQueryLen + 1];
+    // A folded ident or name holds at most kMaxFoldedLen - 1 chars, so a
+    // longer word can't be in either. Checking it here, rather than folding
+    // a cut-down prefix, keeps a long word from over-matching.
+    if (len >= kMaxFoldedLen) {
+      return false;
+    }
+    char folded_word[kMaxFoldedLen];
     fold(word, len, folded_word, sizeof(folded_word));
     if (std::strstr(folded_ident, folded_word) == nullptr &&
         std::strstr(folded_name, folded_word) == nullptr) {
