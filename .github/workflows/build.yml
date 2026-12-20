@@ -28,10 +28,12 @@ jobs:
             ~/.cache/pip
             ~/.platformio/.cache
           # Own key: this job never downloads the ESP32 toolchain, so sharing the
-          # firmware job's key could save a cache without it.
-          key: ${{ runner.os }}-pio-native-${{ hashFiles('platformio.ini') }}
+          # firmware job's key could save a cache without it. The prefix must not
+          # start with "<os>-pio-" either, or the firmware/release restore-keys
+          # would fall back to this cache on a miss.
+          key: ${{ runner.os }}-native-pio-${{ hashFiles('platformio.ini') }}
           restore-keys: |
-            ${{ runner.os }}-pio-native-
+            ${{ runner.os }}-native-pio-
 
       - name: Set up Python
         uses: actions/setup-python@v5
