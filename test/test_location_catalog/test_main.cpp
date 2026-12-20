@@ -15,6 +15,33 @@ namespace {
 constexpr size_t kAllEntries =
     catalog::kFirstAirportEntry + data::large_airports::kAirportCount;
 
+// The airport table is generated from live OurAirports data, so tests take
+// match counts and positions from it instead of hard-coding them.
+
+/** Airports in the generated table that match `query`. */
+size_t airportsMatching(const char* query) {
+  size_t n = 0;
+  for (size_t i = 0; i < data::large_airports::kAirportCount; ++i) {
+    const auto& ap = data::large_airports::kAirports[i];
+    if (services::airport_search::matches(ap.ident, ap.name, query)) {
+      ++n;
+    }
+  }
+  return n;
+}
+
+/** True when some visible airport entry has exactly this label. */
+bool listShows(const char* label) {
+  char entry[48];
+  for (size_t i = catalog::kFirstAirportEntry; i < catalog::count(); ++i) {
+    catalog::entryLabel(i, entry, sizeof(entry));
+    if (std::strcmp(entry, label) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 void setUp() { catalog::setSearchQuery(""); }
@@ -28,18 +55,19 @@ void test_query_is_trimmed_and_spaces_collapsed() {
 void test_query_punctuation_becomes_word_breaks() {
   catalog::setSearchQuery(" ST.JOHNS - ");
   TEST_ASSERT_EQUAL_STRING("ST JOHNS", catalog::searchQuery());
-  TEST_ASSERT_EQUAL_UINT32(catalog::kFirstAirportEntry + 1, catalog::count());
-  char label[48];
-  catalog::entryLabel(catalog::kFirstAirportEntry, label, sizeof(label));
-  TEST_ASSERT_EQUAL_STRING("CYYT St. John's", label);
+  // The list is filtered by the cleaned query, and St. John's is in it.
+  TEST_ASSERT_EQUAL_UINT32(
+      catalog::kFirstAirportEntry + airportsMatching("ST JOHNS"),
+      catalog::count());
+  TEST_ASSERT_LESS_THAN_UINT32(kAllEntries, catalog::count());
+  TEST_ASSERT_TRUE(listShows("CYYT St. John's"));
 }
 
 void test_punctuation_only_query_clears_the_search() {
   const char* queries[] = {"-", ".", "   ", " - . ", "--..--"};
   for (const char* query : queries) {
     catalog::setSearchQuery("KSEA");
-    TEST_ASSERT_EQUAL_UINT32(catalog::kFirstAirportEntry + 1,
-                             catalog::count());
+    TEST_ASSERT_LESS_THAN_UINT32(kAllEntries, catalog::count());  // filtered
     catalog::setSearchQuery(query);
     TEST_ASSERT_EQUAL_STRING_MESSAGE("", catalog::searchQuery(), query);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(kAllEntries, catalog::count(), query);
