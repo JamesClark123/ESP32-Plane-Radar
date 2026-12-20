@@ -6,6 +6,8 @@
  * Large-screen touch UI state machine:
  *   RADAR ─tap→ MENU ─"Set location"→ LOCATION_LIST ─row→ TARGET_PICKER → RADAR
  *                                     LOCATION_LIST ─"current"→ LOCATING ─┘
+ *                                     LOCATION_LIST ─search box→ SEARCH_ENTRY
+ *                                       (Done filters the list, Back keeps it)
  *               MENU ─"Settings"────→ SETTINGS_PICK ─screen→ RANGE_ADJUST → RADAR
  * "< Back" always goes up one level (the list keeps its scroll position when
  * you back out of the screen picker); the menu's Back/Close and an idle
@@ -22,10 +24,12 @@
 #include "hardware/display.h"
 #include "screens/screen_store.h"
 #include "services/fetch_scheduler.h"
+#include "services/airport_search.h"
 #include "services/geolocate.h"
 #include "services/location_catalog.h"
 #include "services/radar_location.h"
 #include "ui/radar_range.h"
+#include "ui/touch/keyboard_view.h"
 #include "ui/touch/location_list_view.h"
 #include "ui/touch/screen_settings_view.h"
 #include "ui/touch/touch_input.h"
@@ -41,6 +45,8 @@ enum class State : uint8_t {
   kLocationList,
   /** Waiting for the background IP geolocation lookup. */
   kLocating,
+  /** Typing an airport search on the on-screen keyboard. */
+  kSearchEntry,
   kTargetPicker,
   kSettingsPick,
   kRangeAdjust,
@@ -80,8 +86,9 @@ void exitToRadar() {
       static_cast<screens::ScreenId>(largeScreenIndex()));
 }
 
-/** From the menu: nearest-first again, scrolled to the top. */
+/** From the menu: unfiltered, nearest-first again, scrolled to the top. */
 void openLocationList() {
+  services::catalog::setSearchQuery("");
   services::catalog::sortByDistanceFrom(services::location::lat(),
                                         services::location::lon());
   uiGfx().fillScreen(uiColors().background);
@@ -93,6 +100,21 @@ void openLocationList() {
 void returnToLocationList() {
   uiGfx().fillScreen(uiColors().background);
   location_list::reopen();
+  s_state = State::kLocationList;
+}
+
+void openSearchEntry() {
+  keyboard::open("Search airports", "Airport code or name",
+                 services::catalog::searchQuery(),
+                 services::airport_search::kMaxQueryLen);
+  s_state = State::kSearchEntry;
+}
+
+/** Filter the list by `query` and show its first match at the top. */
+void applySearch(const char* query) {
+  services::catalog::setSearchQuery(query);
+  uiGfx().fillScreen(uiColors().background);
+  location_list::open();
   s_state = State::kLocationList;
 }
 
@@ -139,6 +161,14 @@ void handleLocationListTap(int16_t x, int16_t y) {
     openMenu();
     return;
   }
+  if (location_list::inClearSearch(x, y)) {
+    applySearch("");
+    return;
+  }
+  if (location_list::inSearchBox(x, y)) {
+    openSearchEntry();
+    return;
+  }
   if (location_list::inFastScrollStrip(x, y)) {
     location_list::fastScrollTo(y);
     return;
@@ -152,6 +182,19 @@ void handleLocationListTap(int16_t x, int16_t y) {
     startLocating();
   } else if (services::catalog::airportLocation(entry, &loc)) {
     openTargetPicker(loc);
+  }
+}
+
+void handleSearchEntryTap(int16_t x, int16_t y) {
+  switch (keyboard::handleTap(x, y)) {
+    case keyboard::Action::kDone:
+      applySearch(keyboard::text());
+      break;
+    case keyboard::Action::kCancel:
+      returnToLocationList();
+      break;
+    case keyboard::Action::kNone:
+      break;
   }
 }
 
@@ -228,6 +271,9 @@ void handleTap(int16_t x, int16_t y) {
       break;
     case State::kLocating:
       cancelLocating();
+      break;
+    case State::kSearchEntry:
+      handleSearchEntryTap(x, y);
       break;
     case State::kTargetPicker:
       handleTargetPickerTap(x, y);

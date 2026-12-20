@@ -8,7 +8,8 @@ namespace ui::touch {
 /**
  * Scrollable catalog list on the large screen: "Your current location" first,
  * then airports nearest-first. Drag scrolls; a tap on a row selects it; the
- * strip on the right edge jumps through the whole list.
+ * strip on the right edge jumps through the whole list. A search bar above
+ * the rows shows the catalog's search query.
  */
 namespace location_list {
 
@@ -20,6 +21,12 @@ void reopen();
 
 /** Apply a drag delta (px); redraws when the scroll position changed. */
 void scrollBy(int16_t delta_y);
+
+/** True when (x, y) lands on the search box (tap to edit the query). */
+bool inSearchBox(int16_t x, int16_t y);
+
+/** True when (x, y) lands on the "X" that clears an active search. */
+bool inClearSearch(int16_t x, int16_t y);
 
 /** True when (x, y) lands on the fast-scroll strip. */
 bool inFastScrollStrip(int16_t x, int16_t y);
