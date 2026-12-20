@@ -11,7 +11,7 @@
  *               MENU ─"Settings"────→ SETTINGS (screen picker → range) → RADAR
  * "< Back" always goes up one level (the list keeps its scroll position when
  * you back out of the screen picker); the menu's Back/Close and an idle
- * timeout return to RADAR without changes. Every exit marks the large screen
+ * timeout (longer while typing a search) return to RADAR without changes. Every exit marks the large screen
  * for a full radar redraw. The geolocation lookup runs in the background, so
  * the round radars keep animating while "Locating..." shows.
  */
@@ -55,6 +55,8 @@ enum class State : uint8_t {
 };
 
 constexpr unsigned long kIdleTimeoutMs = 20000;
+/** Longer idle timeout while typing, so a pause doesn't drop the text. */
+constexpr unsigned long kTypingIdleTimeoutMs = 90000;
 constexpr unsigned long kMessageMs = 1800;
 /** Give up on geolocation after this long (caps slow DNS, too). */
 constexpr unsigned long kLocateDeadlineMs = 8000;
@@ -103,7 +105,7 @@ void returnToLocationList() {
 }
 
 void openSearchEntry() {
-  keyboard::open("Search airports", "Airport code or name",
+  keyboard::open("Search airports", "ICAO code or name",
                  services::catalog::searchQuery(),
                  services::airport_search::kMaxQueryLen);
   s_state = State::kSearchEntry;
@@ -291,6 +293,11 @@ void serviceLocating() {
   }
 }
 
+/** How long the UI may sit untouched in `state` before returning to RADAR. */
+unsigned long idleTimeoutMs(State state) {
+  return state == State::kSearchEntry ? kTypingIdleTimeoutMs : kIdleTimeoutMs;
+}
+
 /** Time-driven transitions: lookups, notices, and the idle timeout. */
 void serviceTimers(bool active) {
   if (s_state == State::kLocating) {
@@ -300,7 +307,7 @@ void serviceTimers(bool active) {
     returnToLocationList();
   }
   if (s_state != State::kRadar && !active &&
-      millis() - s_last_interaction_ms >= kIdleTimeoutMs) {
+      millis() - s_last_interaction_ms >= idleTimeoutMs(s_state)) {
     exitToRadar();
   }
 }

@@ -56,12 +56,14 @@ int32_t maxScroll() {
   return std::max<int32_t>(0, content_h - viewHeight());
 }
 
+/** Thumb height: the visible share of the track, at most the whole track. */
 int16_t thumbHeight() {
   const int32_t content_h =
       static_cast<int32_t>(services::catalog::count()) * kRowH;
   const int32_t view_h = viewHeight();
   const int32_t proportional = view_h * view_h / std::max<int32_t>(content_h, 1);
-  return static_cast<int16_t>(std::max<int32_t>(kThumbMinH, proportional));
+  return static_cast<int16_t>(
+      std::min<int32_t>(view_h, std::max<int32_t>(kThumbMinH, proportional)));
 }
 
 bool ensureViewSprite() {
@@ -176,6 +178,9 @@ void drawFastScrollStrip(lgfx::LovyanGFX& target, int16_t top) {
 
   target.fillRect(x, top, kStripW, track_h, c.background);
   target.drawFastVLine(x, top, track_h, c.panel);
+  if (max == 0) {
+    return;  // Everything fits (e.g. a short search result): no thumb.
+  }
   target.fillRoundRect(x + kThumbInset, thumb_y, kStripW - kThumbInset * 2,
                        thumb_h, 4, c.accent);
 }

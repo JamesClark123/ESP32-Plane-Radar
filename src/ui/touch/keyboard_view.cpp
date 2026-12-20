@@ -10,6 +10,8 @@
  * - Owns the text buffer: key taps append or delete and redraw only the
  *   field; Done and "< Back" are reported to the caller, which decides
  *   where to go next. Input past the caller's max length is ignored.
+ * - Text wider than the field shows its tail behind "...", clipped to the
+ *   field; Done trims leading and trailing spaces.
  */
 #include "ui/touch/keyboard_view.h"
 
@@ -89,6 +91,20 @@ char keyAt(int16_t x, int16_t y) {
   return keyCode(row, col);
 }
 
+/**
+ * Write `s_text` plus the "_" cursor into `out`, keeping it within `max_w`
+ * px: when it is too wide, drop leading characters behind "..." so the
+ * cursor end stays visible.
+ */
+void fitTail(lgfx::LGFX_Device& gfx, int32_t max_w, char* out,
+             size_t out_size) {
+  snprintf(out, out_size, "%s_", s_text);
+  for (size_t start = 1; start < s_len && gfx.textWidth(out) > max_w;
+       ++start) {
+    snprintf(out, out_size, "...%s_", s_text + start);
+  }
+}
+
 void drawField() {
   lgfx::LGFX_Device& gfx = uiGfx();
   const UiColors& c = uiColors();
@@ -96,18 +112,26 @@ void drawField() {
   gfx.fillRoundRect(r.x, r.y, r.w, r.h, 6, c.panel);
   gfx.drawRoundRect(r.x, r.y, r.w, r.h, 6, c.accent);
 
+  displayFontEnsureLoaded(gfx);
   applyBodyStyle(gfx);
   gfx.setTextDatum(textdatum_t::middle_left);
   const int16_t text_y = static_cast<int16_t>(r.y + r.h / 2);
+  // Keep text off the border: anything drawn outside the field would
+  // survive the next fillRoundRect and linger after a Del.
+  gfx.setClipRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
   if (s_len == 0) {
     gfx.setTextColor(c.text_dim, c.panel);
     gfx.drawString(s_placeholder, kFieldTextX, text_y);
-    return;
+  } else {
+    // Text area: from kFieldTextX to the same padding short of the right
+    // edge.
+    const int32_t max_w = r.x + r.w - kFieldTextX - (kFieldTextX - r.x);
+    char shown[kMaxTextLen + 5];  // "..." + text + "_" + NUL
+    fitTail(gfx, max_w, shown, sizeof(shown));
+    gfx.setTextColor(c.text, c.panel);
+    gfx.drawString(shown, kFieldTextX, text_y);
   }
-  char shown[kMaxTextLen + 2];
-  snprintf(shown, sizeof(shown), "%s_", s_text);
-  gfx.setTextColor(c.text, c.panel);
-  gfx.drawString(shown, kFieldTextX, text_y);
+  gfx.clearClipRect();
 }
 
 void drawCharRow(int row) {
@@ -147,6 +171,21 @@ void deleteChar() {
   drawField();
 }
 
+/** Drop leading and trailing spaces, so callers get e.g. "47.45". */
+void trimText() {
+  size_t start = 0;
+  while (start < s_len && s_text[start] == ' ') {
+    ++start;
+  }
+  size_t end = s_len;
+  while (end > start && s_text[end - 1] == ' ') {
+    --end;
+  }
+  s_len = end - start;
+  memmove(s_text, s_text + start, s_len);
+  s_text[s_len] = '\0';
+}
+
 }  // namespace
 
 void open(const char* title, const char* placeholder, const char* initial,
@@ -168,6 +207,7 @@ Action handleTap(int16_t x, int16_t y) {
   }
   const char key = keyAt(x, y);
   if (key == kKeyDone) {
+    trimText();
     return Action::kDone;
   }
   if (key == kKeyDel) {
