@@ -13,10 +13,12 @@
  *   Done stores the text and redraws the form, Back keeps the old text.
  * - "Next" validates both coordinates (latitude -90..90, longitude
  *   -180..180, decimal degrees). Each bad box is outlined in the error
- *   colour and one message above the button covers both; editing a field
- *   clears its mark. Otherwise it reports the finished Location.
+ *   colour and one message above the button covers both; Done on a marked
+ *   field checks it again, so the mark clears only once the value is good.
+ *   Otherwise it reports the finished Location.
  * - The text survives leaving the form (Back, the screen picker, the idle
- *   timeout) until clear() is called after the location is assigned.
+ *   timeout, a Wi-Fi drop) until clear() is called after the location is
+ *   assigned. The error marks don't: open() starts without them.
  */
 #include "ui/touch/custom_location_view.h"
 
@@ -171,10 +173,19 @@ void drawFieldRow(int field) {
 const char* errorMessage() {
   const Problem lat = problemOf(Field::kLatitude);
   const Problem lon = problemOf(Field::kLongitude);
-  if (lat != Problem::kNone && lon != Problem::kNone) {
-    return lat == Problem::kEmpty && lon == Problem::kEmpty
-               ? "Enter a latitude and longitude"
-               : "Check both: lat -90 to 90, lon -180 to 180";
+  // Every message about an invalid value keeps the sign convention: the
+  // likeliest invalid input is a "47.45N" / "122.31W" suffix.
+  if (lat == Problem::kEmpty && lon == Problem::kEmpty) {
+    return "Enter a latitude and longitude";
+  }
+  if (lat == Problem::kInvalid && lon == Problem::kInvalid) {
+    return "Lat -90 to 90, lon -180 to 180; S and W negative";
+  }
+  if (lat == Problem::kEmpty && lon == Problem::kInvalid) {
+    return "Enter a latitude; longitude -180 to 180, W negative";
+  }
+  if (lat == Problem::kInvalid && lon == Problem::kEmpty) {
+    return "Enter a longitude; latitude -90 to 90, S negative";
   }
   if (lat == Problem::kEmpty) {
     return "Enter a latitude";
@@ -236,25 +247,6 @@ void editField(Field field) {
                  s_texts[i], kFields[i].max_len);
 }
 
-/** Store the field keyboard's text in the field being edited. */
-void storeKeyboardText() {
-  snprintf(textOf(s_editing), keyboard::kMaxTextLen + 1, "%s",
-           keyboard::text());
-  problemOf(s_editing) = Problem::kNone;
-}
-
-void handleKeyboardTap(int16_t x, int16_t y) {
-  const keyboard::Action action = keyboard::handleTap(x, y);
-  if (action == keyboard::Action::kNone) {
-    return;
-  }
-  if (action == keyboard::Action::kDone) {
-    storeKeyboardText();
-  }
-  s_keyboard_open = false;
-  drawForm();
-}
-
 /** Check one coordinate field; records and returns whether it parsed. */
 bool checkCoordinate(Field field, bool (*parse)(const char*, double*),
                      double* out) {
@@ -268,6 +260,39 @@ bool checkCoordinate(Field field, bool (*parse)(const char*, double*),
     problem = Problem::kNone;
   }
   return problem == Problem::kNone;
+}
+
+/**
+ * Store the field keyboard's text in the field being edited. A coordinate
+ * field that Next marked is checked again, so its mark stays while the value
+ * is still bad; an unmarked field stays unmarked until the next Next.
+ */
+void storeKeyboardText() {
+  snprintf(textOf(s_editing), keyboard::kMaxTextLen + 1, "%s",
+           keyboard::text());
+  Problem& problem = problemOf(s_editing);
+  if (problem == Problem::kNone || s_editing == Field::kName) {
+    problem = Problem::kNone;
+    return;
+  }
+  double ignored = 0.0;
+  checkCoordinate(s_editing,
+                  s_editing == Field::kLatitude
+                      ? services::coordinate_input::parseLatitude
+                      : services::coordinate_input::parseLongitude,
+                  &ignored);
+}
+
+void handleKeyboardTap(int16_t x, int16_t y) {
+  const keyboard::Action action = keyboard::handleTap(x, y);
+  if (action == keyboard::Action::kNone) {
+    return;
+  }
+  if (action == keyboard::Action::kDone) {
+    storeKeyboardText();
+  }
+  s_keyboard_open = false;
+  drawForm();
 }
 
 /** Validate the fields into `*out`; on failure, marks every bad field. */
@@ -289,6 +314,10 @@ bool submit(screens::Location* out) {
 }  // namespace
 
 void open() {
+  // The marks describe the last Next tap, not this visit: keep the text only.
+  for (auto& problem : s_problems) {
+    problem = Problem::kNone;
+  }
   s_keyboard_open = false;
   drawForm();
 }

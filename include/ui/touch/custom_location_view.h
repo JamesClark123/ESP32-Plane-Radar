@@ -19,7 +19,8 @@ enum class Action : uint8_t { kNone, kBack, kSubmit };
 
 /**
  * Draw the form with the text it last held, so leaving it (Back, the screen
- * picker, the idle timeout) doesn't lose what was typed.
+ * picker, the idle timeout, a Wi-Fi drop) doesn't lose what was typed. Error
+ * marks from an earlier Next are not kept.
  */
 void open();
 
@@ -27,9 +28,9 @@ void open();
 void clear();
 
 /**
- * The UI is leaving the form without Back or Next (the idle timeout): keep
- * the text on an open field keyboard as that field's value, so open() shows
- * it. No effect when the keyboard is closed.
+ * The UI is leaving the form without Back or Next (the idle timeout or a
+ * Wi-Fi drop): keep the text on an open field keyboard as that field's
+ * value, so open() shows it. No effect when the keyboard is closed.
  */
 void keepDraft();
 

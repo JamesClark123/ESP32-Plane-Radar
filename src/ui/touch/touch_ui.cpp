@@ -86,12 +86,21 @@ void openMenu() {
   s_state = State::kMenu;
 }
 
-void exitToRadar() {
+/**
+ * Bookkeeping for every way the UI is torn down mid-flow (exitToRadar() and
+ * init() on Wi-Fi loss): keep the form's field-keyboard text and drop any
+ * geolocation lookup.
+ */
+void leaveUi() {
   if (s_state == State::kCustomLocation) {
     custom_location::keepDraft();
   }
   services::geo::abandonLookup();
   s_state = State::kRadar;
+}
+
+void exitToRadar() {
+  leaveUi();
   screens::markNeedsRedraw(
       static_cast<screens::ScreenId>(largeScreenIndex()));
 }
@@ -352,8 +361,7 @@ void serviceTimers(bool active) {
 }  // namespace
 
 void init() {
-  services::geo::abandonLookup();
-  s_state = State::kRadar;
+  leaveUi();
   s_last_interaction_ms = millis();
   touch_input::start();
   // Until loop() pumps the UI again (status/portal screens show meanwhile),
