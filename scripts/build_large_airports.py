@@ -27,8 +27,11 @@ RUNWAYS_URL = (
     "runways.csv"
 )
 
-# Airports kept in the catalog and runway overlay: the major hubs plus the
-# regional fields with scheduled service, US only.
+# Airports kept in the catalog and runway overlay: OurAirports' large and
+# medium airports, US only (iso_country "US", which excludes the territories:
+# PR, GU, VI, MP, AS and UM have their own codes). "medium_airport" is a size
+# class, not a service level: it includes military bases and other fields
+# without scheduled passenger service, which still generate ADS-B traffic.
 AIRPORT_TYPES = {"large_airport", "medium_airport"}
 COUNTRIES = {"US"}
 

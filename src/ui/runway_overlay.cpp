@@ -52,16 +52,33 @@ void applyRunwayLabelStyle(lgfx::LGFXBase& gfx) {
 
 float e7ToDeg(int32_t e7) { return static_cast<float>(e7) * 1e-7f; }
 
-void drawBoldRunwayLabel(const char* ident, int mx, int my) {
+struct LabelRect {
+  int left;
+  int top;
+  int width;
+  int height;
+};
+
+constexpr int kLabelPadX = 2;
+constexpr int kLabelPadY = 1;
+
+/** Background box of a bold label anchored bottom-center at (mx, my). */
+LabelRect labelRect(const char* ident, int mx, int my) {
   const int tw = draw().textWidth(ident);
   const int th = draw().fontHeight();
-  constexpr int kPadX = 2;
-  constexpr int kPadY = 1;
+  return {mx - tw / 2 - kLabelPadX, my - th - kLabelPadY, tw + kLabelPadX * 2,
+          th + kLabelPadY};
+}
 
+bool rectsOverlap(const LabelRect& a, const LabelRect& b) {
+  return a.left < b.left + b.width && b.left < a.left + a.width &&
+         a.top < b.top + b.height && b.top < a.top + a.height;
+}
+
+void drawBoldRunwayLabel(const char* ident, int mx, int my,
+                         const LabelRect& box) {
   draw().setTextDatum(textdatum_t::bottom_center);
-  const int left = mx - tw / 2 - kPadX;
-  const int top = my - th - kPadY;
-  draw().fillRect(left, top, tw + kPadX * 2, th + kPadY,
+  draw().fillRect(box.left, box.top, box.width, box.height,
                   radar::ctx().palette->background);
   draw().setTextColor(radar::ctx().palette->runway_label,
                       radar::ctx().palette->background);
@@ -110,7 +127,12 @@ void offsetLabelFromCenter(int ax, int ay, int* lx, int* ly) {
   *ly = ay + static_cast<int>(lroundf(dy / len * static_cast<float>(gap)));
 }
 
-void drawAirportLabel(const data::large_airports::Airport& ap) {
+/**
+ * Draws the airport's label unless its box overlaps a label already drawn this
+ * frame; a drawn label's box is appended to drawn[] (kMaxAirportLabels slots).
+ */
+void drawAirportLabel(const data::large_airports::Airport& ap,
+                      LabelRect* drawn, size_t* drawn_count) {
   int ax = 0;
   int ay = 0;
   radar::latLonToScreen(e7ToDeg(ap.lat_e7), e7ToDeg(ap.lon_e7), &ax, &ay);
@@ -119,7 +141,14 @@ void drawAirportLabel(const data::large_airports::Airport& ap) {
   int lx = 0;
   int ly = 0;
   offsetLabelFromCenter(ax, ay, &lx, &ly);
-  drawBoldRunwayLabel(ap.ident, lx, ly);
+  const LabelRect box = labelRect(ap.ident, lx, ly);
+  for (size_t i = 0; i < *drawn_count; ++i) {
+    if (rectsOverlap(box, drawn[i])) {
+      return;
+    }
+  }
+  drawBoldRunwayLabel(ap.ident, lx, ly, box);
+  drawn[(*drawn_count)++] = box;
 }
 
 }  // namespace
@@ -132,6 +161,9 @@ void drawLargeAirportRunways() {
   const float radius_km = radar::ctx().fetch_radius_km;
 
   uint16_t label_airports[kMaxAirportLabels];
+  // Label priority: the airport's longest drawn runway. kRunways lists each
+  // airport's runways longest-first, so that is the first one drawn.
+  uint16_t label_runway_m[kMaxAirportLabels];
   size_t label_count = 0;
 
   for (size_t i = 0; i < data::large_airports::kAirportCount; ++i) {
@@ -159,6 +191,7 @@ void drawLargeAirportRunways() {
     }
     if (!s_label_pending[ap_idx] && label_count < kMaxAirportLabels) {
       s_label_pending[ap_idx] = true;
+      label_runway_m[label_count] = rw.length_m;
       label_airports[label_count++] = ap_idx;
     }
   }
@@ -167,10 +200,29 @@ void drawLargeAirportRunways() {
     return;
   }
 
+  // Closely spaced airports (e.g. KLAX/KHHR, KSAN/KNZY) would draw
+  // overlapping labels whose background boxes hide each other and the runway
+  // lines. Label the airport with the longest runway first and skip any label
+  // that would overlap one already drawn; its runways stay visible.
+  for (size_t i = 1; i < label_count; ++i) {
+    const uint16_t ap = label_airports[i];
+    const uint16_t len = label_runway_m[i];
+    size_t j = i;
+    for (; j > 0 && label_runway_m[j - 1] < len; --j) {
+      label_airports[j] = label_airports[j - 1];
+      label_runway_m[j] = label_runway_m[j - 1];
+    }
+    label_airports[j] = ap;
+    label_runway_m[j] = len;
+  }
+
   initRunwayLabelStyle(draw());
   applyRunwayLabelStyle(draw());
+  LabelRect drawn[kMaxAirportLabels];
+  size_t drawn_count = 0;
   for (size_t i = 0; i < label_count; ++i) {
-    drawAirportLabel(data::large_airports::kAirports[label_airports[i]]);
+    drawAirportLabel(data::large_airports::kAirports[label_airports[i]], drawn,
+                     &drawn_count);
   }
 }
 
