@@ -339,6 +339,8 @@ void keepDraft() {
   }
 }
 
+bool isTyping() { return s_keyboard_open; }
+
 Action handleTap(int16_t x, int16_t y, screens::Location* out) {
   if (s_keyboard_open) {
     handleKeyboardTap(x, y);
