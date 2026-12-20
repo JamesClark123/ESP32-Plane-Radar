@@ -36,6 +36,11 @@ jobs:
       - name: Install PlatformIO
         run: pip install --upgrade platformio
 
+      # A tag (or a manual run) may point at a commit the Build workflow never
+      # tested, so don't publish firmware whose unit tests fail.
+      - name: Unit tests (host)
+        run: pio test -e native
+
       - name: Build and merge
         run: |
           pio run -e supermini

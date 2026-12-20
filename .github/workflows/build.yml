@@ -1,4 +1,5 @@
-# Build firmware on push/PR; upload binaries as a short-lived artifact.
+# Run host unit tests and build firmware on push/PR; upload binaries as a
+# short-lived artifact.
 name: Build
 
 on:
@@ -12,6 +13,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Host-side Unity tests. A separate job so a test failure doesn't skip the
+  # firmware build (each job reports its own result) and the two run in parallel.
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio/.cache
+          # Own key: this job never downloads the ESP32 toolchain, so sharing the
+          # firmware job's key could save a cache without it. The prefix must not
+          # start with "<os>-pio-" either, or the firmware/release restore-keys
+          # would fall back to this cache on a miss.
+          key: ${{ runner.os }}-native-pio-${{ hashFiles('platformio.ini') }}
+          restore-keys: |
+            ${{ runner.os }}-native-pio-
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Unit tests (host)
+        run: pio test -e native
+
   firmware:
     runs-on: ubuntu-latest
     steps:
