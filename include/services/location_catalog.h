@@ -43,8 +43,10 @@ bool airportLocation(size_t i, screens::Location* out);
 screens::Location currentLocationFrom(const geo::GeoResult& found);
 
 /**
- * A typed-in location: titled `name`, or the coordinates themselves
- * ("47.4502, -122.3088") when the name is empty.
+ * A typed-in location: titled `name` with surrounding whitespace trimmed.
+ * When that leaves it empty, the title is the coordinates themselves
+ * ("47.4502, -122.3088") and the ident is "PIN", which the round panels
+ * show instead of a cut-off coordinate pair.
  */
 screens::Location customLocation(double lat, double lon, const char* name);
 
@@ -55,6 +57,10 @@ void sortByDistanceFrom(double lat, double lon);
  * Keep only the airport entries matching `query` (see
  * airport_search::matches), in the current order; "" lists every airport.
  * The fixed entries stay first either way; count() shrinks to the matches.
+ * The query is stored as its words (runs of letters and digits) joined by
+ * single spaces, cut to airport_search::kMaxQueryLen: " ST.JOHNS - " is
+ * stored as "ST JOHNS", and a query of only spaces, "-" or "." clears the
+ * search.
  */
 void setSearchQuery(const char* query);
 
