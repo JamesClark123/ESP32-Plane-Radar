@@ -1,6 +1,7 @@
 #include "services/location_catalog.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -108,9 +109,23 @@ screens::Location customLocation(double lat, double lon, const char* name) {
   loc.kind = screens::LocationKind::kCustom;
   loc.lat = lat;
   loc.lon = lon;
-  if (name != nullptr && name[0] != '\0') {
+  // Trim the name: the keyboard has a Space key, and a blank or padded
+  // title would hide the round panels' "S" label or sit off-center.
+  if (name != nullptr) {
+    while (std::isspace(static_cast<unsigned char>(*name))) {
+      ++name;
+    }
     snprintf(loc.title, sizeof(loc.title), "%s", name);
-  } else {
+    size_t len = strlen(loc.title);
+    while (len > 0 &&
+           std::isspace(static_cast<unsigned char>(loc.title[len - 1]))) {
+      loc.title[--len] = '\0';
+    }
+  }
+  if (loc.title[0] == '\0') {
+    // The round panels show the compact ident: cut to fit their bezel, the
+    // coordinate title would lose its longitude and read as a number.
+    snprintf(loc.ident, sizeof(loc.ident), "PIN");
     coordinate_input::formatCoordinates(lat, lon, loc.title, sizeof(loc.title));
   }
   return loc;
