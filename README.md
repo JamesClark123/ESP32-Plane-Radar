@@ -27,7 +27,7 @@ Each screen shows live aircraft around **its own airport or location**, with the
 | Touch | Effect |
 |-------|--------|
 | **Tap the large screen** | Open the menu |
-| **Set location** | Browse airports (nearest first, prefilled from OurAirports) or **"Your current location"** (IP geolocation), then assign to any of the three screens. Drag to scroll; drag or tap the strip on the right edge to jump through the whole list |
+| **Set location** | Browse airports (US only, nearest first, prefilled from OurAirports; see [Runways](#runways)) or **"Your current location"** (IP geolocation), then assign to any of the three screens. Drag to scroll; drag or tap the strip on the right edge to jump through the whole list |
 | **Settings** | Per-screen radar range stepper |
 | **< Back** | Up one level (the list keeps its scroll position) |
 
@@ -89,7 +89,7 @@ The same portal runs on the setup AP and on the device’s LAN IP while connecte
 |-------|---------|
 | **Latitude / Longitude** | Radar center and ADS-B query position (defaults in `config.h` until set) |
 | **Display distances in miles** | Ring scale label in **mi** instead of **km** (e.g. `6mi` vs `10km`) |
-| **Show airport runways** | Major-airport runway overlay on the radar (off to hide) |
+| **Show airport runways** | US airport runway overlay on the radar (off to hide) |
 
 After a reset, the device reboots and shows the setup screen immediately (no “Connecting” loop on stale credentials).
 
@@ -116,9 +116,10 @@ Preset and miles/km choice persist across reboot (`planeradar` NVS namespace).
 
 ### Runways
 
-- Major airports from OurAirports (`large_airport`); all open runway strips in range (helipads excluded)
-- Teal runway lines with one ICAO label per airport (e.g. `KJFK`); toggle in the Wi‑Fi setup portal
-- Update the embedded list: `python3 scripts/build_large_airports.py`
+- US large and medium airports from OurAirports (`large_airport` + `medium_airport`, `iso_country` `US`), the same set the S3 touch UI lists; all open runway strips in range that have endpoint coordinates in OurAirports (helipads excluded). The checked-in data has 916 airports (`kAirportCount` in `include/data/large_airports.h`)
+- **50 states + DC only.** Puerto Rico, Guam, the US Virgin Islands and the other territories have their own OurAirports country codes and are not included. Outside that area the overlay shows only the US airports in range. Near the Canadian or Mexican border that means nearby US fields but not the local airport (at Tijuana it draws `KSDM` but not `MMTJ`); elsewhere it draws nothing. The S3 airport list shows the nearest US airports, which may be far away
+- Teal runway lines and an ident label for each airport: the OurAirports ident, usually the ICAO code (e.g. `KJFK`), though some smaller fields show an FAA code such as `07FA`. The S3 airport list uses the same idents. Where labels would overlap, one is skipped: the screen's own airport (the drawn airport nearest the radar center, if it is within 3 km) always keeps its label, whether the location was picked from the S3 airport list or its coordinates were typed into the portal (the only way on the C3), and among the others the one with the longest runway wins. A skipped airport's runway lines are still drawn. An airport is drawn and labeled only if at least one of its runways has coordinates: `KXTA` and `PHIK` have none in OurAirports, so they appear in the S3 list but not on the overlay (`PHNL`'s runways cover Hickam). Toggle in the Wi‑Fi setup portal
+- Update the embedded list: `python3 scripts/build_large_airports.py` (prints the new count). `AIRPORT_TYPES` and `COUNTRIES` near the top of the script choose which airports it keeps (widen `COUNTRIES` to cover other areas); airports without a 4-character ident are skipped
 
 ### Aircraft
 
