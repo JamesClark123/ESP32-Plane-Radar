@@ -57,7 +57,14 @@ constexpr bool kDisplayRgbOrder = true;
 /** ST7796S large panel (IPS): needs inversion on, or every color shows as its
  *  negative (the dark radar background turns near-white). */
 constexpr bool kLargeDisplayInvert = true;
+/** ST7796S large panel: LovyanGFX rgb_order (MADCTL RGB/BGR bit). Flip this if
+ *  red and blue are swapped across the whole large screen. */
 constexpr bool kLargeDisplayRgbOrder = false;
+/** Software R/B pre-swap of the radar aircraft color, per panel. Independent of
+ *  the rgb_order flags above: flipping a panel's rgb_order already fixes every
+ *  color on it, aircraft included, so leave these alone when doing that. */
+constexpr bool kRoundAircraftSwapRB = true;
+constexpr bool kLargeAircraftSwapRB = false;
 
 // --- Radar center defaults (overridden via WiFi setup portal) ---
 constexpr double kDefaultRadarLat = 52.3676;
