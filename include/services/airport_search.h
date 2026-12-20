@@ -8,10 +8,14 @@ namespace services::airport_search {
 constexpr size_t kMaxQueryLen = 16;
 
 /**
- * Airport search match: true when every space-separated word of `query`
- * appears, ignoring case, somewhere in the airport's ident or name ("sea"
- * finds KSEA, "san fran" and "fran san" both find KSFO). An empty or
- * all-space query matches every airport. Pure: no Arduino dependencies.
+ * Airport search match: true when every word of `query` appears somewhere
+ * in the airport's ident or name ("sea" finds KSEA, "san fran" and "fran
+ * san" both find KSFO). Query words are runs of letters and digits, so
+ * spaces, "-" and "." all separate them. Case is ignored, and so is
+ * punctuation in the name: "ohare", "o hare" find "Chicago O'Hare", and
+ * "st johns", "st.johns" find "St. John's". A word never matches across a
+ * space in the name ("sea" doesn't find "Boise Air"). A query with no
+ * letters or digits matches every airport. Pure: no Arduino dependencies.
  */
 bool matches(const char* ident, const char* name, const char* query);
 
