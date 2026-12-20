@@ -17,10 +17,14 @@ namespace {
 
 constexpr size_t kMaxAirportLabels = 32;
 
-// An airport this close to the radar centre is the screen's own airport.
-// Locations picked from the catalog store that airport's coordinates, so it
-// sits within a few metres of the centre.
-constexpr float kCenterAirportKm = 0.5f;
+// The nearest labelled airport within this distance of the radar centre is
+// the screen's own airport. A location picked from the catalog sits on the
+// airport's reference point, but coordinates typed into the portal (the only
+// way to set a location on the C3) are usually somewhere else on the field:
+// the farthest runway end is a median 1.3 km from the reference point, and
+// 2.5 km at KELP. Only the nearest airport qualifies, so the closest catalog
+// pair (KNDZ/KNSE, 2.2 km apart) still gives one winner.
+constexpr float kCenterAirportKm = 3.0f;
 
 // Label priority of the screen's own airport: above any runway length.
 constexpr uint16_t kCenterAirportPriority = UINT16_MAX;
@@ -71,15 +75,25 @@ float distanceFromCenterKm(const data::large_airports::Airport& ap) {
 }
 
 /**
- * Label priority of an airport whose longest drawn runway is rw: the screen's
- * own airport first, then the others by runway length.
+ * Raises the label priority of the screen's own airport (the labelled airport
+ * nearest the radar centre, if within kCenterAirportKm) above every runway
+ * length.
  */
-uint16_t labelPriority(const data::large_airports::Airport& ap,
-                       const data::large_airports::Runway& rw) {
-  if (distanceFromCenterKm(ap) < kCenterAirportKm) {
-    return kCenterAirportPriority;
+void prioritizeCenterAirport(const uint16_t* label_airports,
+                             uint16_t* label_priority, size_t label_count) {
+  size_t center = label_count;
+  float center_km = kCenterAirportKm;
+  for (size_t i = 0; i < label_count; ++i) {
+    const float dist_km = distanceFromCenterKm(
+        data::large_airports::kAirports[label_airports[i]]);
+    if (dist_km < center_km) {
+      center_km = dist_km;
+      center = i;
+    }
   }
-  return rw.length_m;
+  if (center < label_count) {
+    label_priority[center] = kCenterAirportPriority;
+  }
 }
 
 struct LabelRect {
@@ -191,9 +205,10 @@ void drawLargeAirportRunways() {
   const float radius_km = radar::ctx().fetch_radius_km;
 
   uint16_t label_airports[kMaxAirportLabels];
-  // Label priority (labelPriority()): the screen's own airport, then the
-  // airport's longest drawn runway. kRunways lists each airport's runways
-  // longest-first, so that is the first one drawn.
+  // Label priority: the airport's longest drawn runway (kRunways lists each
+  // airport's runways longest-first, so that is the first one drawn), raised
+  // above every length for the screen's own airport by
+  // prioritizeCenterAirport().
   uint16_t label_priority[kMaxAirportLabels];
   size_t label_count = 0;
 
@@ -217,7 +232,7 @@ void drawLargeAirportRunways() {
     }
     if (!s_label_pending[ap_idx] && label_count < kMaxAirportLabels) {
       s_label_pending[ap_idx] = true;
-      label_priority[label_count] = labelPriority(ap, rw);
+      label_priority[label_count] = rw.length_m;
       label_airports[label_count++] = ap_idx;
     }
   }
@@ -225,6 +240,7 @@ void drawLargeAirportRunways() {
   if (label_count == 0) {
     return;
   }
+  prioritizeCenterAirport(label_airports, label_priority, label_count);
 
   // Closely spaced airports (e.g. KLAX/KHHR, KSAN/KNZY) would draw
   // overlapping labels whose background boxes hide each other and the runway
