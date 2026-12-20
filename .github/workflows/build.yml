@@ -13,6 +13,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Host-side Unity tests. A separate job so a test failure doesn't skip the
+  # firmware build (each job reports its own result) and the two run in parallel.
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio/.cache
+          # Own key: this job never downloads the ESP32 toolchain, so sharing the
+          # firmware job's key could save a cache without it.
+          key: ${{ runner.os }}-pio-native-${{ hashFiles('platformio.ini') }}
+          restore-keys: |
+            ${{ runner.os }}-pio-native-
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Unit tests (host)
+        run: pio test -e native
+
   firmware:
     runs-on: ubuntu-latest
     steps:
@@ -37,9 +68,6 @@ jobs:
 
       - name: Install PlatformIO
         run: pip install --upgrade platformio
-
-      - name: Unit tests (host)
-        run: pio test -e native
 
       - name: Build
         run: pio run -e supermini

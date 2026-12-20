@@ -240,8 +240,10 @@ Put the board in download mode (hold **BOOT**, tap **RESET**), then flash with C
 
 | Workflow | When | Output |
 |----------|------|--------|
-| [Build](.github/workflows/build.yml) | Push / PR to `main` | Host unit tests (`pio test -e native`), then artifact `plane-radar-supermini` (merged + split `.bin` files, ~90 days) |
-| [Release](.github/workflows/release.yml) | Git tag `v*` (e.g. `v1.0.0`) | GitHub Release asset `plane-radar-v1.0.0.bin` + `.sha256` |
+| [Build](.github/workflows/build.yml) | Push to `main`, any PR | Host unit tests (`pio test -e native`, own job) and artifact `plane-radar-supermini` (merged + split `.bin` files, ~90 days) |
+| [Release](.github/workflows/release.yml) | Git tag `v*` (e.g. `v1.0.0`) | Host unit tests, then GitHub Release asset `plane-radar-v1.0.0.bin` + `.sha256` |
+
+On a fork, GitHub keeps workflows off until you enable them on the repository's **Actions** tab.
 
 To ship a version users can download:
 
@@ -264,7 +266,7 @@ The `-e native` is required. `pio run` (and Upload in VS Code) builds only the `
 
 `native` builds with the host's own C++17 compiler (`gcc`/`g++` or `clang` on `PATH`). Unlike the ESP32 toolchains, PlatformIO doesn't download one. Install it first if needed: `build-essential` on Debian/Ubuntu, the Xcode command-line tools on macOS (`xcode-select --install`), or MinGW-w64/MSYS2 on Windows.
 
-CI (the Build workflow) runs `pio test -e native` before building the firmware.
+CI runs `pio test -e native` in its own job, next to the firmware build, so a failing test doesn't hide whether the firmware still compiles. The Release workflow runs the tests too and won't publish if they fail.
 
 ## Dependencies
 
