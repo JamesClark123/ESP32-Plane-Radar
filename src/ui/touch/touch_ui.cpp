@@ -10,6 +10,9 @@
  *                                       (Done filters the list, Back keeps it)
  *                                     LOCATION_LIST ─"Enter coordinates"→
  *                                       CUSTOM_LOCATION ─Next→ TARGET_PICKER
+ *                                       (the form keeps its text until it is
+ *                                       assigned; the picker's Back returns
+ *                                       to it)
  *               MENU ─"Settings"────→ SETTINGS (screen picker → range) → RADAR
  * "< Back" always goes up one level (the list keeps its scroll position when
  * you back out of the screen picker); the menu's Back/Close and an idle
@@ -84,6 +87,9 @@ void openMenu() {
 }
 
 void exitToRadar() {
+  if (s_state == State::kCustomLocation) {
+    custom_location::keepDraft();
+  }
   services::geo::abandonLookup();
   s_state = State::kRadar;
   screens::markNeedsRedraw(
@@ -224,8 +230,14 @@ void handleCustomLocationTap(int16_t x, int16_t y) {
 }
 
 void handleTargetPickerTap(int16_t x, int16_t y) {
+  const bool from_form =
+      s_pending_location.kind == screens::LocationKind::kCustom;
   if (headerBackRect().contains(x, y)) {
-    returnToLocationList();
+    if (from_form) {
+      openCustomLocation();
+    } else {
+      returnToLocationList();
+    }
     return;
   }
   screens::ScreenId id;
@@ -233,6 +245,9 @@ void handleTargetPickerTap(int16_t x, int16_t y) {
     return;
   }
   screens::assignLocation(id, s_pending_location);
+  if (from_form) {
+    custom_location::clear();
+  }
   services::fetch::planAreas();
   exitToRadar();
 }
