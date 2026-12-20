@@ -1,6 +1,7 @@
 #include "services/location_catalog.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -130,12 +131,14 @@ void sortByDistanceFrom(double lat, double lon) {
 }
 
 void setSearchQuery(const char* query) {
-  // Store words separated by single spaces, without leading or trailing
-  // ones: an all-space query becomes "" (unfiltered), and the search bar
-  // shows "SEA" rather than " SEA ".
+  // Store the words matches() sees (runs of letters and digits) separated
+  // by single spaces, without leading or trailing ones. Any other char
+  // separates words there, so it becomes a space here: a query of only
+  // spaces, "-" or "." becomes "" (unfiltered), and the search bar shows
+  // "SEA" rather than " SEA -", and "ST JOHNS" for "ST.JOHNS".
   size_t n = 0;
   for (const char* p = query; *p != '\0' && n + 1 < sizeof(s_query); ++p) {
-    if (*p != ' ') {
+    if (std::isalnum(static_cast<unsigned char>(*p))) {
       s_query[n++] = *p;
     } else if (n > 0 && s_query[n - 1] != ' ') {
       s_query[n++] = ' ';
