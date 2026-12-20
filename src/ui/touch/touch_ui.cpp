@@ -8,6 +8,8 @@
  *                                     LOCATION_LIST ─"current"→ LOCATING ─┘
  *                                     LOCATION_LIST ─search box→ SEARCH_ENTRY
  *                                       (Done filters the list, Back keeps it)
+ *                                     LOCATION_LIST ─"Enter coordinates"→
+ *                                       CUSTOM_LOCATION ─Next→ TARGET_PICKER
  *               MENU ─"Settings"────→ SETTINGS (screen picker → range) → RADAR
  * "< Back" always goes up one level (the list keeps its scroll position when
  * you back out of the screen picker); the menu's Back/Close and an idle
@@ -28,6 +30,7 @@
 #include "services/geolocate.h"
 #include "services/location_catalog.h"
 #include "services/radar_location.h"
+#include "ui/touch/custom_location_view.h"
 #include "ui/touch/keyboard_view.h"
 #include "ui/touch/location_list_view.h"
 #include "ui/touch/screen_settings_view.h"
@@ -47,6 +50,8 @@ enum class State : uint8_t {
   kLocating,
   /** Typing an airport search on the on-screen keyboard. */
   kSearchEntry,
+  /** Typing a custom lat/lon (and optional name). */
+  kCustomLocation,
   kTargetPicker,
   /** The settings flow (settings_flow): screen picker, then range. */
   kSettings,
@@ -117,6 +122,11 @@ void applySearch(const char* query) {
   s_state = State::kLocationList;
 }
 
+void openCustomLocation() {
+  custom_location::open();
+  s_state = State::kCustomLocation;
+}
+
 void openSettings() {
   settings_flow::open();
   s_state = State::kSettings;
@@ -177,8 +187,10 @@ void handleLocationListTap(int16_t x, int16_t y) {
     return;
   }
   screens::Location loc = {};
-  if (entry == 0) {
+  if (entry == services::catalog::kCurrentLocationEntry) {
     startLocating();
+  } else if (entry == services::catalog::kCustomLocationEntry) {
+    openCustomLocation();
   } else if (services::catalog::airportLocation(entry, &loc)) {
     openTargetPicker(loc);
   }
@@ -193,6 +205,20 @@ void handleSearchEntryTap(int16_t x, int16_t y) {
       returnToLocationList();
       break;
     case keyboard::Action::kNone:
+      break;
+  }
+}
+
+void handleCustomLocationTap(int16_t x, int16_t y) {
+  screens::Location loc = {};
+  switch (custom_location::handleTap(x, y, &loc)) {
+    case custom_location::Action::kSubmit:
+      openTargetPicker(loc);
+      break;
+    case custom_location::Action::kBack:
+      returnToLocationList();
+      break;
+    case custom_location::Action::kNone:
       break;
   }
 }
@@ -245,6 +271,9 @@ void handleTap(int16_t x, int16_t y) {
       break;
     case State::kSearchEntry:
       handleSearchEntryTap(x, y);
+      break;
+    case State::kCustomLocation:
+      handleCustomLocationTap(x, y);
       break;
     case State::kTargetPicker:
       handleTargetPickerTap(x, y);

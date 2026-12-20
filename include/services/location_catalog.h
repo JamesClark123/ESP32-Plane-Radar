@@ -8,22 +8,31 @@
 namespace services::catalog {
 
 /**
- * The browsable list of assignable locations: entry 0 is always "Your current
+ * The browsable list of assignable locations: the fixed entries (see below,
+ * "Enter coordinates" among them) open the list, starting with "Your current
  * location" (resolved via IP geolocation when picked), followed by the
  * bundled large-airport catalog. sortByDistanceFrom() orders the airport
  * entries nearest-first; labels render as "IDENT Name".
  */
 
-/** Total entries (1 + airport count). */
+/** Entry 0: "Your current location". */
+constexpr size_t kCurrentLocationEntry = 0;
+/** Entry 1: "Enter coordinates" (a custom lat/lon typed on the keyboard). */
+constexpr size_t kCustomLocationEntry = 1;
+/** Airports start here. */
+constexpr size_t kFirstAirportEntry = 2;
+
+/** Total entries (the two fixed entries + the matching airports). */
 size_t count();
 
-/** UI label for entry i (entry 0 = "Your current location"). */
+/** UI label for entry i (see the fixed entries above). */
 void entryLabel(size_t i, char* out, size_t out_len);
 
 /**
- * The Location for airport entry i (i >= 1). Its title is "IDENT Name".
- * False for entry 0, which is resolved by geolocation instead (see
- * currentLocationFrom), and for out-of-range entries.
+ * The Location for airport entry i (i >= kFirstAirportEntry). Its title is
+ * "IDENT Name". False for the fixed entries, which are resolved by
+ * geolocation (currentLocationFrom) or typed in (customLocation), and for
+ * out-of-range entries.
  */
 bool airportLocation(size_t i, screens::Location* out);
 
@@ -39,13 +48,13 @@ screens::Location currentLocationFrom(const geo::GeoResult& found);
  */
 screens::Location customLocation(double lat, double lon, const char* name);
 
-/** Order airport entries by distance from (lat, lon); entry 0 stays first. */
+/** Order airport entries by distance from (lat, lon); fixed entries stay. */
 void sortByDistanceFrom(double lat, double lon);
 
 /**
  * Keep only the airport entries matching `query` (see
  * airport_search::matches), in the current order; "" lists every airport.
- * Entry 0 stays first either way, and count() shrinks to the matches.
+ * The fixed entries stay first either way; count() shrinks to the matches.
  */
 void setSearchQuery(const char* query);
 

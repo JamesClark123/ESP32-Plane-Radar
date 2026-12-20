@@ -16,6 +16,7 @@ namespace services::catalog {
 namespace {
 
 constexpr char kCurrentLocationLabel[] = "Your current location";
+constexpr char kCustomLocationLabel[] = "Enter coordinates";
 
 /** Airport indices in display order (sorted by distance on demand). */
 uint16_t s_order[data::large_airports::kAirportCount];
@@ -58,7 +59,7 @@ float distanceKmSq(double lat, double lon,
 
 const data::large_airports::Airport& airportAt(size_t entry) {
   ensureOrder();
-  const size_t idx = entry - 1;
+  const size_t idx = entry - kFirstAirportEntry;
   const size_t pick = idx < s_visible_count ? idx : 0;
   return data::large_airports::kAirports[s_visible[pick]];
 }
@@ -76,12 +77,16 @@ void airportTitle(const data::large_airports::Airport& ap, char* out,
 
 size_t count() {
   ensureOrder();
-  return 1 + s_visible_count;
+  return kFirstAirportEntry + s_visible_count;
 }
 
 void entryLabel(size_t i, char* out, size_t out_len) {
-  if (i == 0) {
+  if (i == kCurrentLocationEntry) {
     snprintf(out, out_len, "%s", kCurrentLocationLabel);
+    return;
+  }
+  if (i == kCustomLocationEntry) {
+    snprintf(out, out_len, "%s", kCustomLocationLabel);
     return;
   }
   airportTitle(airportAt(i), out, out_len);
@@ -117,7 +122,7 @@ screens::Location customLocation(double lat, double lon, const char* name) {
 }
 
 bool airportLocation(size_t i, screens::Location* out) {
-  if (i == 0 || i >= count()) {
+  if (i < kFirstAirportEntry || i >= count()) {
     return false;
   }
   const data::large_airports::Airport& ap = airportAt(i);
