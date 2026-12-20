@@ -54,8 +54,9 @@ constexpr uint32_t kDisplaySpiWriteHz = 40000000;
 // GC9A01 modules often need invert + BGR for correct black/green output
 constexpr bool kDisplayInvert = true;
 constexpr bool kDisplayRgbOrder = true;
-/** ST7796S large panel: no inversion, RGB order. */
-constexpr bool kLargeDisplayInvert = false;
+/** ST7796S large panel (IPS): needs inversion on, or every color shows as its
+ *  negative (the dark radar background turns near-white). */
+constexpr bool kLargeDisplayInvert = true;
 constexpr bool kLargeDisplayRgbOrder = false;
 
 // --- Radar center defaults (overridden via WiFi setup portal) ---
