@@ -20,6 +20,9 @@ namespace {
 
 /** Gap kept between a round panel's title and the bezel on each side (px). */
 constexpr int kTitleBezelMarginPx = 4;
+/** Padding of the background cleared behind a round panel's title (px). */
+constexpr int kTitlePadXPx = 3;
+constexpr int kTitlePadYPx = 2;
 /** Longest title drawn (Location::title is 32 bytes with its NUL). */
 constexpr size_t kTitleMaxChars = 32;
 
@@ -171,13 +174,14 @@ void drawScaleLabel() {
 }
 
 /**
- * Width of the round panel's visible chord through the middle of the title
- * line (the title sits at the bottom, where the bezel curves in fast).
+ * Width of the round panel's visible chord at the title's bottom row. Below
+ * the center the circle is narrowest there, so a title fitted to it stays
+ * inside the bezel top to bottom, descenders included.
  */
 int roundTitleChordWidth() {
   const RadarGeometry& geo = *ctx().geo;
-  const int mid_y = geo.title_y - draw().fontHeight() / 2;
-  const int dy = mid_y - geo.center_y;
+  const int bottom_y = geo.title_y - 1;  // bottom_center: last row of the text
+  const int dy = bottom_y - geo.center_y;
   const int r = geo.bound;
   if (dy >= r) {
     return 0;
@@ -204,6 +208,20 @@ void abbreviateToWidth(char* text, int max_w) {
   }
 }
 
+/**
+ * Round panels: the lifted title overlaps the bottom of the outer ring, so
+ * clear a background pill behind it (as the range label does). The ring then
+ * breaks cleanly around the title instead of running through the letters.
+ */
+void clearRoundTitleBackground(const char* text) {
+  const RadarGeometry& geo = *ctx().geo;
+  const int tw = draw().textWidth(text);
+  const int th = draw().fontHeight();
+  draw().fillRect(geo.center_x - tw / 2 - kTitlePadXPx,
+                  geo.title_y - th - kTitlePadYPx, tw + kTitlePadXPx * 2,
+                  th + kTitlePadYPx, ctx().palette->background);
+}
+
 /** Location title, bottom-centered at the geometry's title spot (FR-003). */
 void drawTitle() {
   if (!titlePresent()) {
@@ -216,6 +234,7 @@ void drawTitle() {
   // Round panels: a city name would otherwise run into the bezel.
   if (geo.title_replaces_south) {
     abbreviateToWidth(text, roundTitleChordWidth());
+    clearRoundTitleBackground(text);
   }
   draw().setTextDatum(textdatum_t::bottom_center);
   draw().setTextColor(ctx().palette->label, ctx().palette->background);
