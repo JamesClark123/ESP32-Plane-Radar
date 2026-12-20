@@ -12,10 +12,14 @@
  *   ordinary drags elsewhere scroll 1:1.
  * - The scroll position survives reopen() (e.g. backing out of the screen
  *   picker); open() starts at the top.
+ * - A search bar under the header shows the active query (tap it to edit,
+ *   "X" clears it); the list shows only the matching airports, and says so
+ *   when none match.
  */
 #include "ui/touch/location_list_view.h"
 
 #include <algorithm>
+#include <cstdio>
 
 #include "hardware/display_font.h"
 #include "services/location_catalog.h"
@@ -26,7 +30,11 @@ namespace location_list {
 
 namespace {
 
-constexpr int16_t kListTop = 40;
+constexpr int16_t kSearchTop = 40;
+constexpr int16_t kSearchBarH = 44;
+constexpr int16_t kSearchBoxInset = 6;
+constexpr int16_t kClearW = 56;
+constexpr int16_t kListTop = kSearchTop + kSearchBarH;
 constexpr int16_t kRowH = 38;
 constexpr int16_t kRowTextX = 16;
 /** Fast-scroll strip on the right edge (wide enough for a fingertip). */
@@ -48,12 +56,14 @@ int32_t maxScroll() {
   return std::max<int32_t>(0, content_h - viewHeight());
 }
 
+/** Thumb height: the visible share of the track, at most the whole track. */
 int16_t thumbHeight() {
   const int32_t content_h =
       static_cast<int32_t>(services::catalog::count()) * kRowH;
   const int32_t view_h = viewHeight();
   const int32_t proportional = view_h * view_h / std::max<int32_t>(content_h, 1);
-  return static_cast<int16_t>(std::max<int32_t>(kThumbMinH, proportional));
+  return static_cast<int16_t>(
+      std::min<int32_t>(view_h, std::max<int32_t>(kThumbMinH, proportional)));
 }
 
 bool ensureViewSprite() {
@@ -85,6 +95,54 @@ void drawRow(lgfx::LovyanGFX& target, size_t entry, int16_t y) {
   target.drawString(label, kRowTextX, y + kRowH / 2);
 }
 
+bool searchActive() { return services::catalog::searchQuery()[0] != '\0'; }
+
+Rect clearRect() {
+  return {static_cast<int16_t>(uiGfx().width() - kSearchBoxInset - kClearW),
+          static_cast<int16_t>(kSearchTop + kSearchBoxInset), kClearW,
+          static_cast<int16_t>(kSearchBarH - kSearchBoxInset * 2)};
+}
+
+Rect searchBoxRect() {
+  const int16_t right = searchActive() ? clearRect().x - kSearchBoxInset
+                                       : uiGfx().width() - kSearchBoxInset;
+  return {kSearchBoxInset, static_cast<int16_t>(kSearchTop + kSearchBoxInset),
+          static_cast<int16_t>(right - kSearchBoxInset),
+          static_cast<int16_t>(kSearchBarH - kSearchBoxInset * 2)};
+}
+
+void drawSearchBar() {
+  lgfx::LGFX_Device& gfx = uiGfx();
+  const UiColors& c = uiColors();
+  gfx.fillRect(0, kSearchTop, gfx.width(), kSearchBarH, c.background);
+  const Rect box = searchBoxRect();
+  gfx.fillRoundRect(box.x, box.y, box.w, box.h, 6, c.panel);
+  gfx.drawRoundRect(box.x, box.y, box.w, box.h, 6, c.accent);
+
+  applyBodyStyle(gfx);
+  gfx.setTextDatum(textdatum_t::middle_left);
+  const int16_t text_y = static_cast<int16_t>(box.y + box.h / 2);
+  if (!searchActive()) {
+    gfx.setTextColor(c.text_dim, c.panel);
+    gfx.drawString("Search airports", kRowTextX, text_y);
+    return;
+  }
+  char label[40];
+  snprintf(label, sizeof(label), "Search: %s",
+           services::catalog::searchQuery());
+  gfx.setTextColor(c.text, c.panel);
+  gfx.drawString(label, kRowTextX, text_y);
+  drawButton(clearRect(), "X", false);
+}
+
+/** Dimmed note in place of the airport rows when a search matches none. */
+void drawNoMatchesNote(lgfx::LovyanGFX& target, int16_t y) {
+  const UiColors& c = uiColors();
+  target.fillRect(0, y, rowWidth(), kRowH, c.background);
+  target.setTextColor(c.text_dim, c.background);
+  target.drawString("No airports match your search", kRowTextX, y + kRowH / 2);
+}
+
 /** Rows from `top` (the viewport's first pixel row) to the bottom. */
 void drawRows(lgfx::LovyanGFX& target, int16_t top) {
   const size_t first = static_cast<size_t>(s_scroll_px / kRowH);
@@ -99,6 +157,10 @@ void drawRows(lgfx::LovyanGFX& target, int16_t top) {
   for (size_t entry = first; entry < services::catalog::count() && y < bottom;
        ++entry, y = static_cast<int16_t>(y + kRowH)) {
     drawRow(target, entry, y);
+  }
+  if (searchActive() && services::catalog::count() == 1 && y < bottom) {
+    drawNoMatchesNote(target, y);
+    y = static_cast<int16_t>(y + kRowH);
   }
   if (y < bottom) {
     target.fillRect(0, y, rowWidth(), bottom - y, uiColors().background);
@@ -116,6 +178,9 @@ void drawFastScrollStrip(lgfx::LovyanGFX& target, int16_t top) {
 
   target.fillRect(x, top, kStripW, track_h, c.background);
   target.drawFastVLine(x, top, track_h, c.panel);
+  if (max == 0) {
+    return;  // Everything fits (e.g. a short search result): no thumb.
+  }
   target.fillRoundRect(x + kThumbInset, thumb_y, kStripW - kThumbInset * 2,
                        thumb_h, 4, c.accent);
 }
@@ -154,10 +219,19 @@ void open() {
 void reopen() {
   s_scroll_px = std::min<int32_t>(s_scroll_px, maxScroll());
   drawHeader("Set location");
+  drawSearchBar();
   drawViewport();
 }
 
 void scrollBy(int16_t delta_y) { setScroll(s_scroll_px - delta_y); }
+
+bool inSearchBox(int16_t x, int16_t y) {
+  return searchBoxRect().contains(x, y);
+}
+
+bool inClearSearch(int16_t x, int16_t y) {
+  return searchActive() && clearRect().contains(x, y);
+}
 
 bool inFastScrollStrip(int16_t x, int16_t y) {
   return x >= rowWidth() && y >= kListTop;

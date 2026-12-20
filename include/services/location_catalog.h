@@ -36,4 +36,18 @@ screens::Location currentLocationFrom(const geo::GeoResult& found);
 /** Order airport entries by distance from (lat, lon); entry 0 stays first. */
 void sortByDistanceFrom(double lat, double lon);
 
+/**
+ * Keep only the airport entries matching `query` (see
+ * airport_search::matches), in the current order; "" lists every airport.
+ * Entry 0 stays first either way, and count() shrinks to the matches.
+ * The query is stored as its words (runs of letters and digits) joined by
+ * single spaces, cut to airport_search::kMaxQueryLen: " ST.JOHNS - " is
+ * stored as "ST JOHNS", and a query of only spaces, "-" or "." clears the
+ * search.
+ */
+void setSearchQuery(const char* query);
+
+/** The active search query ("" when the list is unfiltered). */
+const char* searchQuery();
+
 }  // namespace services::catalog
