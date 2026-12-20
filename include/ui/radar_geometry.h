@@ -26,9 +26,14 @@ struct RadarGeometry {
 /** Margin between the radar square edge and the outer grid ring (240-px look). */
 constexpr int16_t kOuterRingEdgeMarginPx = 13;
 
-/** GC9A01 1.28" round 240×240 — identical numbers to the single-screen app. */
+/** How far the round panels' title sits above the "S" cardinal's baseline,
+ *  so its descenders clear the curved bottom of the bezel (px). */
+constexpr int16_t kRoundTitleLiftPx = 6;
+
+/** GC9A01 1.28" round 240×240 — identical numbers to the single-screen app,
+ *  except the title, which is lifted off the bottom edge. */
 constexpr RadarGeometry kRoundGeometry = {
-    240, 240, 120, 120, 120, 107, 240 + 3 - 1, true,
+    240, 240, 120, 120, 120, 107, 240 + 3 - 1 - kRoundTitleLiftPx, true,
 };
 
 /** Height of the large panel's bottom title strip (px). */
